@@ -5,12 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-02-23
 
 ### Fixed
 - Fix `pl.lit()` usage in `create_site_groups_expr()` and `create_histology_groups_expr()` (bare string literals in `.then()` broke in Polars 1.x)
 
 ### Changed
+- Rewrite README for publication
 - Add `UP` (pyupgrade) to ruff lint rules
 - Add `[tool.pytest.ini_options]` with strict markers
 
