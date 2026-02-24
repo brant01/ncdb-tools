@@ -1,7 +1,6 @@
 """Transformation functions for NCDB data using Polars."""
 import logging
 from pathlib import Path
-from typing import Dict, List
 
 import polars as pl
 
@@ -47,7 +46,7 @@ def apply_transformations(
         logger.info(f"Completed transformation of {parquet_file.name}")
 
 
-def determine_global_schema(parquet_files: List[Path]) -> Dict[str, pl.DataType]:
+def determine_global_schema(parquet_files: list[Path]) -> dict[str, pl.DataType]:
     """Determine consistent data types across all parquet files.
 
     Args:
@@ -60,7 +59,7 @@ def determine_global_schema(parquet_files: List[Path]) -> Dict[str, pl.DataType]
 
     # Collect all schemas
     all_columns = set()
-    column_types: Dict[str, List[pl.DataType]] = {}
+    column_types: dict[str, list[pl.DataType]] = {}
 
     for pf in parquet_files:
         df_schema = pl.scan_parquet(pf).collect_schema()
@@ -72,7 +71,7 @@ def determine_global_schema(parquet_files: List[Path]) -> Dict[str, pl.DataType]
             column_types[col].append(dtype)
 
     # Determine optimal type for each column
-    optimal_schema: Dict[str, pl.DataType] = {}
+    optimal_schema: dict[str, pl.DataType] = {}
     for col in all_columns:
         if col in NEVER_NUMERIC_COLUMNS:
             optimal_schema[col] = pl.Utf8()
@@ -84,7 +83,7 @@ def determine_global_schema(parquet_files: List[Path]) -> Dict[str, pl.DataType]
     return optimal_schema
 
 
-def resolve_column_type(types: List[pl.DataType]) -> pl.DataType:
+def resolve_column_type(types: list[pl.DataType]) -> pl.DataType:
     """Resolve the best data type from a list of candidate types.
 
     Args:
@@ -114,7 +113,7 @@ def resolve_column_type(types: List[pl.DataType]) -> pl.DataType:
 
 
 def apply_data_type_conversions(
-    df: pl.DataFrame, target_schema: Dict[str, pl.DataType]
+    df: pl.DataFrame, target_schema: dict[str, pl.DataType]
 ) -> pl.DataFrame:
     """Apply data type conversions to match target schema.
 
@@ -193,20 +192,20 @@ def create_site_groups_expr() -> pl.Expr:
     """Create expression for grouping primary sites into major categories."""
     return (
         pl.when(pl.col("PRIMARY_SITE").str.starts_with("C50"))
-        .then("Breast")
+        .then(pl.lit("Breast"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C78"))
-        .then("Lymph Node")
+        .then(pl.lit("Lymph Node"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C77"))
-        .then("Lymph Node")
+        .then(pl.lit("Lymph Node"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C71"))
-        .then("Brain/CNS")
+        .then(pl.lit("Brain/CNS"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C72"))
-        .then("Brain/CNS")
+        .then(pl.lit("Brain/CNS"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C43"))
-        .then("Skin/Melanoma")
+        .then(pl.lit("Skin/Melanoma"))
         .when(pl.col("PRIMARY_SITE").str.starts_with("C44"))
-        .then("Skin/Melanoma")
-        .otherwise("Other")
+        .then(pl.lit("Skin/Melanoma"))
+        .otherwise(pl.lit("Other"))
     )
 
 
@@ -214,14 +213,14 @@ def create_histology_groups_expr() -> pl.Expr:
     """Create expression for grouping histology codes into major categories."""
     return (
         pl.when(pl.col("HISTOLOGY").str.starts_with("814"))
-        .then("Adenocarcinoma")
+        .then(pl.lit("Adenocarcinoma"))
         .when(pl.col("HISTOLOGY").str.starts_with("805"))
-        .then("Squamous Cell Carcinoma")
+        .then(pl.lit("Squamous Cell Carcinoma"))
         .when(pl.col("HISTOLOGY").str.starts_with("872"))
-        .then("Melanoma")
+        .then(pl.lit("Melanoma"))
         .when(pl.col("HISTOLOGY").str.starts_with("959"))
-        .then("Lymphoma")
+        .then(pl.lit("Lymphoma"))
         .when(pl.col("HISTOLOGY").str.starts_with("967"))
-        .then("Lymphoma")
-        .otherwise("Other")
+        .then(pl.lit("Lymphoma"))
+        .otherwise(pl.lit("Other"))
     )

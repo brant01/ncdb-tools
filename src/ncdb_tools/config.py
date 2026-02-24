@@ -2,10 +2,9 @@
 
 import os
 from pathlib import Path
-from typing import Optional
 
 
-def get_data_directory() -> Optional[Path]:
+def get_data_directory() -> Path | None:
     """Get the NCDB data directory from environment variables.
 
     Returns:
@@ -33,7 +32,7 @@ def get_data_directory() -> Optional[Path]:
     return None
 
 
-def get_output_directory() -> Optional[Path]:
+def get_output_directory() -> Path | None:
     """Get the output directory from environment variables."""
     output_dir = os.getenv('NCDB_OUTPUT_DIR')
     return Path(output_dir) if output_dir else None

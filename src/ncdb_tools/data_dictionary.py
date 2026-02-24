@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Literal
 
 import polars as pl
 
@@ -16,16 +16,16 @@ class DataDictionaryGenerator:
 
     def __init__(self) -> None:
         """Initialize the data dictionary generator."""
-        self.variable_descriptions: Dict[str, str] = {}
+        self.variable_descriptions: dict[str, str] = {}
 
     def generate_from_parquet(
         self,
-        parquet_path: Union[str, Path],
-        output_file: Optional[Union[str, Path]] = None,
-        formats: List[Literal["csv", "json", "html"]] = ["csv"],
+        parquet_path: str | Path,
+        output_file: str | Path | None = None,
+        formats: list[Literal["csv", "json", "html"]] = ["csv"],
         include_stats: bool = True,
         sample_size: int = 100000,
-        sas_labels_file: Optional[Union[str, Path]] = None,
+        sas_labels_file: str | Path | None = None,
     ) -> Path:
         """Generate comprehensive data dictionary from parquet dataset.
 
@@ -121,7 +121,7 @@ class DataDictionaryGenerator:
         df: pl.LazyFrame,
         include_stats: bool,
         sample_size: int
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Generate the core dictionary data."""
         schema = df.collect_schema()
         total_rows = df.select(pl.len()).collect().item()
@@ -170,7 +170,7 @@ class DataDictionaryGenerator:
         col_name: str,
         data_type: pl.DataType,
         sample_size: int
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Calculate detailed statistics for a column."""
         stats = {}
 
@@ -214,26 +214,26 @@ class DataDictionaryGenerator:
 
         return stats
 
-    def _write_csv(self, dict_data: List[Dict[str, Any]], output_path: Path) -> Path:
+    def _write_csv(self, dict_data: list[dict[str, Any]], output_path: Path) -> Path:
         """Write dictionary data to CSV format."""
         df = pl.DataFrame(dict_data)
         df.write_csv(output_path)
         return output_path
 
-    def _write_json(self, dict_data: List[Dict[str, Any]], output_path: Path) -> Path:
+    def _write_json(self, dict_data: list[dict[str, Any]], output_path: Path) -> Path:
         """Write dictionary data to JSON format."""
         with open(output_path, 'w') as f:
             json.dump(dict_data, f, indent=2, default=str)
         return output_path
 
-    def _write_html(self, dict_data: List[Dict[str, Any]], output_path: Path) -> Path:
+    def _write_html(self, dict_data: list[dict[str, Any]], output_path: Path) -> Path:
         """Write dictionary data to HTML format."""
         html_content = self._generate_html_template(dict_data)
         with open(output_path, 'w') as f:
             f.write(html_content)
         return output_path
 
-    def _generate_html_template(self, dict_data: List[Dict[str, Any]]) -> str:
+    def _generate_html_template(self, dict_data: list[dict[str, Any]]) -> str:
         """Generate HTML template for data dictionary."""
         total_vars = len(dict_data)
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -345,20 +345,20 @@ class DataDictionaryGenerator:
 
 # Legacy function for backward compatibility
 def generate_data_dictionary(
-    dataset_path: Union[str, Path],
-    output_dir: Optional[Union[str, Path]] = None,
-    formats: List[Literal["csv", "json", "html"]] = ["csv", "json", "html"],
+    dataset_path: str | Path,
+    output_dir: str | Path | None = None,
+    formats: list[Literal["csv", "json", "html"]] = ["csv", "json", "html"],
     include_stats: bool = True,
     sample_size: int = 10000,
-    sas_labels_file: Optional[Union[str, Path]] = None,
-) -> Dict[str, Path]:
+    sas_labels_file: str | Path | None = None,
+) -> dict[str, Path]:
     """Generate comprehensive data dictionary from NCDB parquet dataset.
 
     Legacy function - use DataDictionaryGenerator class for new code.
     """
     generator = DataDictionaryGenerator()
 
-    output_paths: Dict[str, Path] = {}
+    output_paths: dict[str, Path] = {}
     for fmt in formats:
         fmt_output_file = None
         if output_dir:

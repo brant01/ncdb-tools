@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Fix `pl.lit()` usage in `create_site_groups_expr()` and `create_histology_groups_expr()` (bare string literals in `.then()` broke in Polars 1.x)
+
+### Changed
+- Add `UP` (pyupgrade) to ruff lint rules
+- Add `[tool.pytest.ini_options]` with strict markers
+
+### Added
+- `tests/test_error_handling.py` - comprehensive error handling tests
+- `tests/test_transform.py` - transform pipeline and data type tests
+
 ## [0.3.0] - 2025-01-22
 
 ### Added

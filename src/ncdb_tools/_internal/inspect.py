@@ -1,14 +1,14 @@
 """Data inspection utilities for NCDB data."""
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 import polars as pl
 
 logger = logging.getLogger(__name__)
 
 
-def inspect_parquet_files(parquet_dir: Path) -> Dict[str, Any]:
+def inspect_parquet_files(parquet_dir: Path) -> dict[str, Any]:
     """Inspect parquet files to gather metadata and statistics.
 
     Args:
@@ -64,7 +64,7 @@ def inspect_parquet_files(parquet_dir: Path) -> Dict[str, Any]:
     }
 
 
-def analyze_schema_consistency(schemas: List[pl.Schema]) -> Set[str]:
+def analyze_schema_consistency(schemas: list[pl.Schema]) -> set[str]:
     """Analyze schema consistency across files.
 
     Args:
@@ -85,8 +85,8 @@ def analyze_schema_consistency(schemas: List[pl.Schema]) -> Set[str]:
 
 
 def get_column_statistics(
-    parquet_path: Path, columns: Optional[List[str]] = None
-) -> Dict[str, Any]:
+    parquet_path: Path, columns: list[str] | None = None
+) -> dict[str, Any]:
     """Get basic statistics for columns in the dataset.
 
     Args:

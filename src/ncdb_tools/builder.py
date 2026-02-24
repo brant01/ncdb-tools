@@ -6,7 +6,6 @@ into optimized parquet datasets with standard transformations.
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional, Union
 
 from ._internal.inspect import inspect_parquet_files
 from ._internal.memory_utils import get_recommended_memory_limit, warn_if_low_memory
@@ -27,13 +26,13 @@ logger = logging.getLogger(__name__)
 
 
 def build_parquet_dataset(
-    data_dir: Union[str, Path],
-    output_dir: Optional[Union[str, Path]] = None,
+    data_dir: str | Path,
+    output_dir: str | Path | None = None,
     generate_dictionary: bool = True,
-    memory_limit: Optional[str] = None,
+    memory_limit: str | None = None,
     apply_transforms: bool = True,
     verify_files: bool = True,
-) -> Dict[str, Optional[Path]]:
+) -> dict[str, Path | None]:
     """Build an NCDB parquet dataset from data files with standard transformations.
 
     This function performs the complete pipeline of ingesting NCDB data files,
@@ -182,7 +181,7 @@ def build_parquet_dataset(
 
         logger.info("NCDB dataset build completed successfully")
 
-        result_dict: Dict[str, Optional[Path]] = {
+        result_dict: dict[str, Path | None] = {
             'parquet_dir': output_dir,
             'dictionary': dictionary_path,
             'log': log_file,
@@ -203,7 +202,7 @@ def create_summary_file(
     summary_path: Path,
     data_dir: Path,
     output_dir: Path,
-    dataset_info: Optional[Dict]
+    dataset_info: dict | None
 ) -> None:
     """Create a summary file with dataset information.
 

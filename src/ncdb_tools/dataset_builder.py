@@ -3,7 +3,6 @@
 import logging
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Union
 
 import polars as pl
 
@@ -15,10 +14,10 @@ logger = logging.getLogger(__name__)
 
 
 def build_dataset(
-    input_file: Union[str, Path],
-    sas_labels_file: Union[str, Path],
-    output_file: Optional[Union[str, Path]] = None,
-    columns_file: Optional[Union[str, Path]] = None,
+    input_file: str | Path,
+    sas_labels_file: str | Path,
+    output_file: str | Path | None = None,
+    columns_file: str | Path | None = None,
     batch_size: int = 10000,
 ) -> Path:
     """Build parquet dataset from NCDB fixed-width text file.
@@ -84,7 +83,7 @@ def build_dataset(
 
     # Process the file in batches
     batches = []
-    with open(input_path, 'r', encoding='latin-1') as f:
+    with open(input_path, encoding='latin-1') as f:
         batch_data = []
 
         for line in f:
@@ -133,7 +132,7 @@ def build_dataset(
     return output_path
 
 
-def _load_column_definitions(columns_file: Path) -> List[Dict[str, Union[str, int]]]:
+def _load_column_definitions(columns_file: Path) -> list[dict[str, str | int]]:
     """Load column definitions from CSV file."""
     df = pl.read_csv(columns_file)
 
@@ -153,7 +152,7 @@ def _load_column_definitions(columns_file: Path) -> List[Dict[str, Union[str, in
     return columns
 
 
-def _parse_line(line: str, column_defs: List[Dict]) -> Dict[str, str]:
+def _parse_line(line: str, column_defs: list[dict]) -> dict[str, str]:
     """Parse a single line of fixed-width data."""
     row = {}
     for col_def in column_defs:
@@ -192,7 +191,7 @@ def _apply_transformations(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def _apply_value_labels(
-    df: pl.DataFrame, value_formats: Dict[str, Dict[str, str]]
+    df: pl.DataFrame, value_formats: dict[str, dict[str, str]]
 ) -> pl.DataFrame:
     """Apply value labels to create descriptive columns."""
     for col, value_map in value_formats.items():

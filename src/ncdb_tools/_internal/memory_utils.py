@@ -1,14 +1,13 @@
 """Memory management utilities for NCDB Tools."""
 
 import logging
-from typing import Dict, Optional, Union
 
 import psutil
 
 logger = logging.getLogger(__name__)
 
 
-def get_memory_info() -> Dict[str, Union[str, int, float]]:
+def get_memory_info() -> dict[str, str | int | float]:
     """Get system memory information.
 
     Returns:
@@ -79,7 +78,7 @@ def parse_memory_limit(limit: str) -> int:
             raise ValueError(f"Invalid memory limit format: {limit}")
 
 
-def check_memory_usage(required_gb: Optional[float] = None) -> bool:
+def check_memory_usage(required_gb: float | None = None) -> bool:
     """Check if there's sufficient memory available.
 
     Args:

@@ -4,7 +4,6 @@ This module contains variable type definitions, column names, and other
 constants used throughout the package.
 """
 
-from typing import Dict, List, Set
 
 # =============================================================================
 # File Patterns and Data Specifications
@@ -22,7 +21,7 @@ NCDB_COLUMN_COUNT = 338
 # =============================================================================
 
 # Identifiers and codes that look numeric but are categorical
-STRING_VARIABLES: Set[str] = {
+STRING_VARIABLES: set[str] = {
     # Identifiers
     "PUF_CASE_ID",
     "PUF_FACILITY_ID",
@@ -35,25 +34,25 @@ STRING_VARIABLES: Set[str] = {
 }
 
 # Cancer classification codes - ICD-O-3 codes that must remain strings
-SITE_COLUMNS: List[str] = [
+SITE_COLUMNS: list[str] = [
     "PRIMARY_SITE",
 ]
 
-HISTOLOGY_COLUMNS: List[str] = [
+HISTOLOGY_COLUMNS: list[str] = [
     "HISTOLOGY",
     "HISTOLOGY_ICDO3",
     "BEHAVIOR",
 ]
 
 # Other categorical codes
-CLASSIFICATION_COLUMNS: List[str] = [
+CLASSIFICATION_COLUMNS: list[str] = [
     "LATERALITY",
     "CLASS_OF_CASE",
     "SEQUENCE_NUMBER",
 ]
 
 # All columns that should never be converted to numeric
-NEVER_NUMERIC: Set[str] = (
+NEVER_NUMERIC: set[str] = (
     STRING_VARIABLES
     | set(SITE_COLUMNS)
     | set(HISTOLOGY_COLUMNS)
@@ -91,7 +90,7 @@ HISTOLOGY_GROUP_FIELD: str = "HISTOLOGY_GROUP"
 # Column Groups for Convenience
 # =============================================================================
 
-DEMOGRAPHIC_COLUMNS: List[str] = [
+DEMOGRAPHIC_COLUMNS: list[str] = [
     "PUF_CASE_ID",
     "AGE",
     "SEX",
@@ -112,7 +111,7 @@ DEMOGRAPHIC_COLUMNS: List[str] = [
     "CROWFLY",
 ]
 
-TREATMENT_COLUMNS: List[str] = [
+TREATMENT_COLUMNS: list[str] = [
     "RX_SUMM_SURG_PRIM_SITE",
     "RX_SUMM_CHEMO",
     "RX_SUMM_HORMONE",
@@ -130,7 +129,7 @@ TREATMENT_COLUMNS: List[str] = [
     "REASON_FOR_NO_SURGERY",
 ]
 
-OUTCOME_COLUMNS: List[str] = [
+OUTCOME_COLUMNS: list[str] = [
     "PUF_VITAL_STATUS",
     "DX_LASTCONTACT_DEATH_MONTHS",
     "PUF_30_DAY_MORT_CD",
@@ -143,7 +142,7 @@ OUTCOME_COLUMNS: List[str] = [
 # Tumor Types (from NCDB file naming convention)
 # =============================================================================
 
-TUMOR_TYPES: List[str] = [
+TUMOR_TYPES: list[str] = [
     "BoneJont",
     "Brain",
     "CNS",
@@ -175,7 +174,7 @@ TUMOR_TYPES: List[str] = [
 # Site Group Mappings (ICD-O-3 topography codes to categories)
 # =============================================================================
 
-SITE_GROUPS: Dict[str, List[str]] = {
+SITE_GROUPS: dict[str, list[str]] = {
     "Breast": ["C50"],
     "Lung": ["C34"],
     "Colon": ["C18"],

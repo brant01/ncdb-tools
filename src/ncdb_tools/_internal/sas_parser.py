@@ -2,12 +2,12 @@
 
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 
 def parse_sas_labels(
     sas_file_path: Path
-) -> Tuple[Dict[str, str], Dict[str, Dict[str, str]]]:
+) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """Parse SAS file to extract variable labels and value formats.
 
     Args:
@@ -18,7 +18,7 @@ def parse_sas_labels(
         - variable_labels: Dict mapping variable names to descriptions
         - value_formats: Dict mapping variable names to value->label mappings
     """
-    with open(sas_file_path, 'r', encoding='latin-1') as f:
+    with open(sas_file_path, encoding='latin-1') as f:
         content = f.read()
 
     # Extract variable labels (e.g., AGE = 'Age at Diagnosis')
@@ -63,7 +63,7 @@ def parse_sas_labels(
     return variable_labels, value_formats
 
 
-def parse_column_positions(sas_file_path: Path) -> List[Dict[str, Any]]:
+def parse_column_positions(sas_file_path: Path) -> list[dict[str, Any]]:
     """Parse column positions from SAS input statement.
 
     Args:
@@ -72,10 +72,10 @@ def parse_column_positions(sas_file_path: Path) -> List[Dict[str, Any]]:
     Returns:
         List of column definitions with name, start, end positions
     """
-    with open(sas_file_path, 'r', encoding='latin-1') as f:
+    with open(sas_file_path, encoding='latin-1') as f:
         content = f.read()
 
-    columns: List[Dict[str, Any]] = []
+    columns: list[dict[str, Any]] = []
 
     # Find input statement
     input_section = re.search(r'input\s+(.*?);\s*', content, re.DOTALL | re.IGNORECASE)

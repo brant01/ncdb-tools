@@ -32,7 +32,7 @@ class TestDataDictionaryGenerator:
         assert result_path.suffix == ".csv"
 
         # Read and verify CSV content
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             content = f.read()
             assert "variable" in content
             assert "type" in content
@@ -53,7 +53,7 @@ class TestDataDictionaryGenerator:
         assert result_path.exists()
 
         # Read and verify JSON content
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             data = json.load(f)
             assert isinstance(data, list)
             assert len(data) > 0
@@ -80,7 +80,7 @@ class TestDataDictionaryGenerator:
         assert result_path.suffix == ".html"
 
         # Read and verify HTML content
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             content = f.read()
             assert "<html>" in content
             assert "<title>NCDB Data Dictionary</title>" in content
@@ -121,7 +121,7 @@ class TestDataDictionaryGenerator:
             sample_size=1000
         )
 
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             data = json.load(f)
 
         # Find a numeric column to test statistics
@@ -148,7 +148,7 @@ class TestDataDictionaryGenerator:
             include_stats=False
         )
 
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             data = json.load(f)
 
         # Statistics should be None
@@ -194,7 +194,7 @@ class TestDataDictionaryContent:
             sample_size=1000
         )
 
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             data = json.load(f)
 
         # Extract variable names
@@ -217,7 +217,7 @@ class TestDataDictionaryContent:
             sample_size=1000
         )
 
-        with open(result_path, 'r') as f:
+        with open(result_path) as f:
             data = json.load(f)
 
         for entry in data:

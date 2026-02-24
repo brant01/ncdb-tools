@@ -4,7 +4,7 @@ import datetime
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 import polars as pl
 
@@ -16,10 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def build_database(
-    data_dir: Union[str, Path],
-    output_subdir: Optional[str] = None,
+    data_dir: str | Path,
+    output_subdir: str | None = None,
     batch_size: int = 10000,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Build complete NCDB database from directory of .dat files.
 
@@ -85,7 +85,7 @@ def build_database(
 
     # Convert each .dat file to parquet and collect summary info
     parquet_files = []
-    file_summaries: List[Dict[str, Any]] = []
+    file_summaries: list[dict[str, Any]] = []
     total_size_mb = 0.0
     start_time = time.time()
 

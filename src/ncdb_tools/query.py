@@ -4,7 +4,7 @@ This module provides a fluent API for filtering NCDB data that integrates
 seamlessly with Polars LazyFrame operations.
 """
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import Any
 
 import polars as pl
 from typing_extensions import Self
@@ -51,7 +51,7 @@ class NCDBQuery:
         ...       .collect())
     """
 
-    def __init__(self, parquet_path: Union[str, Path]):
+    def __init__(self, parquet_path: str | Path):
         """Initialize the query with a parquet dataset.
 
         Args:
@@ -74,7 +74,7 @@ class NCDBQuery:
 
     # NCDB-specific filter methods
 
-    def filter_by_year(self, years: Union[int, List[int]]) -> Self:
+    def filter_by_year(self, years: int | list[int]) -> Self:
         """Filter by year(s) of diagnosis.
 
         Args:
@@ -89,7 +89,7 @@ class NCDBQuery:
         self._lf = self._lf.filter(pl.col(YEAR_COLUMN).is_in(years))
         return self
 
-    def filter_by_primary_site(self, sites: Union[str, List[str]]) -> Self:
+    def filter_by_primary_site(self, sites: str | list[str]) -> Self:
         """Filter by primary site code(s).
 
         Args:
@@ -105,7 +105,7 @@ class NCDBQuery:
         return self
 
     def filter_by_histology(
-        self, codes: Union[int, str, List[Union[int, str]]]
+        self, codes: int | str | list[int | str]
     ) -> Self:
         """Filter by histology code(s).
 
@@ -195,7 +195,7 @@ class NCDBQuery:
         return self._lf
 
     @property
-    def columns(self) -> List[str]:
+    def columns(self) -> list[str]:
         """Get column names from the LazyFrame schema.
 
         Returns:
@@ -213,7 +213,7 @@ class NCDBQuery:
         assert isinstance(result, int)  # Type guard
         return result
 
-    def sample(self, n: int = 1000, seed: Optional[int] = None) -> pl.DataFrame:
+    def sample(self, n: int = 1000, seed: int | None = None) -> pl.DataFrame:
         """Get a random sample of rows.
 
         Args:
@@ -275,8 +275,8 @@ class NCDBQuery:
 
 
 def load_data(
-    parquet_path: Union[str, Path],
-    year: Optional[Union[int, List[int]]] = None,
+    parquet_path: str | Path,
+    year: int | list[int] | None = None,
 ) -> NCDBQuery:
     """Load NCDB data from a parquet dataset for querying.
 

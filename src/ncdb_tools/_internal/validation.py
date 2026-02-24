@@ -1,7 +1,7 @@
 """Input validation utilities for ncdb-tools."""
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence, Union
 
 
 class NCDBValidationError(ValueError):
@@ -11,10 +11,10 @@ class NCDBValidationError(ValueError):
 
 
 def validate_path(
-    path: Union[str, Path],
+    path: str | Path,
     *,
     must_exist: bool = True,
-    allowed_extensions: Optional[Sequence[str]] = None,
+    allowed_extensions: Sequence[str] | None = None,
     description: str = "path",
 ) -> Path:
     """Validate and resolve a file path.
@@ -51,7 +51,7 @@ def validate_path(
 
 
 def validate_directory(
-    path: Union[str, Path],
+    path: str | Path,
     *,
     must_exist: bool = True,
     create: bool = False,

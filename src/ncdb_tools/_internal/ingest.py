@@ -1,7 +1,6 @@
 """Data ingestion functions for NCDB data using Polars."""
 import logging
 from pathlib import Path
-from typing import List
 
 import polars as pl
 from tqdm import tqdm
@@ -10,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_parquet_from_text(
-    text_files: List[Path],
+    text_files: list[Path],
     output_dir: Path,
     memory_limit: str = "4GB"
 ) -> None:
