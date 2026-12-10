@@ -63,39 +63,22 @@ class DataDictionaryGenerator:
             parquet_files = list(parquet_path.glob("*.parquet"))
             df = pl.scan_parquet(parquet_files)
 
-        # Generate dictionary data
         dict_data = self._generate_dictionary_data(df, include_stats, sample_size)
 
-        # Write output files
-        output_paths = {}
         primary_output = None
-
         for fmt in formats:
+            if output_file.suffix == f".{fmt}":
+                path = output_file
+            else:
+                path = output_dir / f"data_dictionary.{fmt}"
             if fmt == "csv":
-                if output_file and output_file.suffix == ".csv":
-                    path = self._write_csv(dict_data, output_file)
-                else:
-                    path = self._write_csv(
-                        dict_data, output_dir / "data_dictionary.csv"
-                    )
+                self._write_csv(dict_data, path)
             elif fmt == "json":
-                if output_file and output_file.suffix == ".json":
-                    path = self._write_json(dict_data, output_file)
-                else:
-                    path = self._write_json(
-                        dict_data, output_dir / "data_dictionary.json"
-                    )
+                self._write_json(dict_data, path)
             elif fmt == "html":
-                if output_file and output_file.suffix == ".html":
-                    path = self._write_html(dict_data, output_file)
-                else:
-                    path = self._write_html(
-                        dict_data, output_dir / "data_dictionary.html"
-                    )
+                self._write_html(dict_data, path)
             else:
                 raise ValueError(f"Unsupported format: {fmt}")
-
-            output_paths[fmt] = path
             if primary_output is None:
                 primary_output = path
 
@@ -120,104 +103,62 @@ class DataDictionaryGenerator:
         self,
         df: pl.LazyFrame,
         include_stats: bool,
-        sample_size: int
+        sample_size: int,
     ) -> list[dict[str, Any]]:
-        """Generate the core dictionary data."""
+        """Build one dictionary row per column.
+
+        Statistics are exact and computed over the full dataset in a single
+        streaming query. ``sample_size`` is accepted for backward
+        compatibility and ignored.
+        """
+        del sample_size
         schema = df.collect_schema()
-        total_rows = df.select(pl.len()).collect().item()
+        names = schema.names()
 
-        logger.info(f"Processing {len(schema)} columns with {total_rows:,} total rows")
-
-        # Get null counts for all columns at once
-        null_counts = df.null_count().collect()
+        exprs = [pl.len().alias("__total_rows")]
+        exprs += [pl.col(c).null_count().alias(f"{c}__null") for c in names]
+        if include_stats:
+            exprs += [pl.col(c).n_unique().alias(f"{c}__unique") for c in names]
+            for c, dtype in schema.items():
+                if dtype.is_numeric():
+                    exprs += [
+                        pl.col(c).min().alias(f"{c}__min"),
+                        pl.col(c).max().alias(f"{c}__max"),
+                        pl.col(c).mean().alias(f"{c}__mean"),
+                        pl.col(c).median().alias(f"{c}__median"),
+                    ]
+        stats = df.select(exprs).collect(engine="streaming").row(0, named=True)
+        total_rows = stats["__total_rows"]
+        logger.info(f"Processing {len(names)} columns with {total_rows:,} total rows")
 
         dict_data = []
-
         for col_name, data_type in schema.items():
-            logger.debug(f"Processing column: {col_name}")
-
-            # Basic information
-            null_count = null_counts[col_name].item()
-            null_pct = (null_count / total_rows * 100) if total_rows > 0 else 0
-
-            col_info = {
-                'variable': col_name,
-                'type': str(data_type),
-                'description': self.variable_descriptions.get(col_name, ''),
-                'missing_count': null_count,
-                'missing_pct': round(null_pct, 2),
-                'unique_values': None,
-                'min': None,
-                'max': None,
-                'mean': None,
-                'median': None
-            }
-
-            if include_stats:
-                # Calculate detailed statistics
-                stats = self._calculate_column_stats(
-                    df, col_name, data_type, sample_size
-                )
-                col_info.update(stats)
-
-            dict_data.append(col_info)
-
+            null_count = stats[f"{col_name}__null"]
+            mean = stats.get(f"{col_name}__mean")
+            dict_data.append({
+                "variable": col_name,
+                "type": str(data_type),
+                "description": self.variable_descriptions.get(col_name, ""),
+                "missing_count": null_count,
+                "missing_pct": (
+                    round(null_count / total_rows * 100, 2) if total_rows else 0
+                ),
+                "unique_values": stats.get(f"{col_name}__unique"),
+                "min": stats.get(f"{col_name}__min"),
+                "max": stats.get(f"{col_name}__max"),
+                "mean": round(mean, 2) if mean is not None else None,
+                "median": stats.get(f"{col_name}__median"),
+            })
         return dict_data
-
-    def _calculate_column_stats(
-        self,
-        df: pl.LazyFrame,
-        col_name: str,
-        data_type: pl.DataType,
-        sample_size: int
-    ) -> dict[str, Any]:
-        """Calculate detailed statistics for a column."""
-        stats = {}
-
-        try:
-            # Sample data for efficiency with large datasets
-            if sample_size and sample_size < df.select(pl.len()).collect().item():
-                # Collect first, then sample (since LazyFrame doesn't have sample)
-                full_df = df.collect()
-                sample_df = pl.LazyFrame(full_df.sample(n=sample_size))
-            else:
-                sample_df = df
-
-            # Count unique values
-            unique_count = (
-                sample_df.select(pl.col(col_name).n_unique()).collect().item()
-            )
-            stats['unique_values'] = unique_count
-
-            # Numeric statistics
-            if data_type.is_numeric():
-                numeric_stats = (sample_df
-                    .select([
-                        pl.col(col_name).min().alias('min'),
-                        pl.col(col_name).max().alias('max'),
-                        pl.col(col_name).mean().alias('mean'),
-                        pl.col(col_name).median().alias('median')
-                    ])
-                    .collect())
-
-                if numeric_stats.height > 0:
-                    row = numeric_stats.row(0)
-                    stats.update({
-                        'min': row[0],
-                        'max': row[1],
-                        'mean': round(row[2], 2) if row[2] is not None else None,
-                        'median': row[3]
-                    })
-
-        except Exception as e:
-            logger.debug(f"Could not calculate stats for {col_name}: {e}")
-
-        return stats
 
     def _write_csv(self, dict_data: list[dict[str, Any]], output_path: Path) -> Path:
         """Write dictionary data to CSV format."""
-        df = pl.DataFrame(dict_data)
-        df.write_csv(output_path)
+        mixed = ("min", "max", "mean", "median")
+        rows = [
+            {k: (str(v) if k in mixed and v is not None else v) for k, v in r.items()}
+            for r in dict_data
+        ]
+        pl.DataFrame(rows, infer_schema_length=None).write_csv(output_path)
         return output_path
 
     def _write_json(self, dict_data: list[dict[str, Any]], output_path: Path) -> Path:
@@ -356,23 +297,17 @@ def generate_data_dictionary(
 
     Legacy function - use DataDictionaryGenerator class for new code.
     """
-    generator = DataDictionaryGenerator()
+    dataset_path = Path(dataset_path)
+    if output_dir is None:
+        output_dir = dataset_path.parent if dataset_path.is_file() else dataset_path
+    output_dir = Path(output_dir)
 
-    output_paths: dict[str, Path] = {}
-    for fmt in formats:
-        fmt_output_file = None
-        if output_dir:
-            output_dir = Path(output_dir)
-            fmt_output_file = output_dir / f"data_dictionary.{fmt}"
-
-        path = generator.generate_from_parquet(
-            parquet_path=dataset_path,
-            output_file=fmt_output_file,
-            formats=[fmt],
-            include_stats=include_stats,
-            sample_size=sample_size,
-            sas_labels_file=sas_labels_file
-        )
-        output_paths[fmt] = path
-
-    return output_paths
+    DataDictionaryGenerator().generate_from_parquet(
+        parquet_path=dataset_path,
+        output_file=output_dir / f"data_dictionary.{formats[0]}",
+        formats=formats,
+        include_stats=include_stats,
+        sample_size=sample_size,
+        sas_labels_file=sas_labels_file,
+    )
+    return {fmt: output_dir / f"data_dictionary.{fmt}" for fmt in formats}
