@@ -134,8 +134,11 @@ class TestMemoryUtilsIntegration:
         # Allow for some variance due to system caching
         assert abs(info['total_bytes'] - total_approx) / info['total_bytes'] < 0.1
 
-        # Percent used should match calculated value (approximately)
-        calculated_percent = (info['used_bytes'] / info['total_bytes']) * 100
+        # psutil defines percent as (total - available) / total, not
+        # used / total; on Linux those differ by the size of the page cache.
+        calculated_percent = (
+            (info['total_bytes'] - info['available_bytes']) / info['total_bytes']
+        ) * 100
         assert abs(info['percent_used'] - calculated_percent) < 1.0
 
     def test_recommended_limit_reasonable(self):
