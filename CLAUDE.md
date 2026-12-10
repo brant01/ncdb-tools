@@ -13,14 +13,12 @@ Python package for working with NCDB (National Cancer Database) data.
 src/ncdb_tools/
 ├── __init__.py          # Public API exports
 ├── builder.py           # build_parquet_dataset() - ETL orchestration
-├── database_builder.py  # build_database() - converts every .dat in a folder
-├── dataset_builder.py   # build_dataset() - one fixed-width .dat -> parquet
 ├── query.py             # NCDBQuery class - fluent query API
 ├── config.py            # Environment variable management
 ├── constants.py         # Variable types, column groupings
 ├── data_dictionary.py   # DataDictionaryGenerator class
 └── _internal/
-    ├── ingest.py        # Unused stub (NotImplementedError)
+    ├── ingest.py        # Fixed-width .dat -> parquet (layout from SAS file)
     ├── sas_parser.py    # SAS label file parsing
     ├── transform.py     # Data transformations (age, site groups, etc.)
     ├── inspect.py       # File inspection utilities
@@ -49,7 +47,7 @@ uv run build_database.py /path/to/NCDB_PUF_DATA_folder [output_dir]
 ## Key Patterns
 
 ### Data Flow
-1. Fixed-width .dat files → `dataset_builder.py` + `sas_parser.py` → raw parquet
+1. Fixed-width .dat files → `ingest.py` + `sas_parser.py` → raw parquet
    (all raw columns kept as strings; malformed lines abort the build)
 2. Raw parquet → `transform.py` → transformed parquet with derived columns
 3. Transformed parquet → `NCDBQuery` → filtered results

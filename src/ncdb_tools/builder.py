@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
+from ._internal.ingest import convert_dat_files, find_sas_labels_file
 from ._internal.inspect import inspect_parquet_files
 from ._internal.memory_utils import get_recommended_memory_limit, warn_if_low_memory
 from ._internal.transform import apply_transformations
@@ -32,6 +33,7 @@ def build_parquet_dataset(
     memory_limit: str | None = None,
     apply_transforms: bool = True,
     verify_files: bool = True,
+    allow_bad_lines: bool = False,
 ) -> dict[str, Path | None]:
     """Build an NCDB parquet dataset from data files with standard transformations.
 
@@ -48,6 +50,8 @@ def build_parquet_dataset(
                      automatically detects based on available system memory.
         apply_transforms: Whether to apply standard NCDB transformations.
         verify_files: Whether to verify the dataset after creation.
+        allow_bad_lines: Drop (with a warning) .dat lines whose length does not
+            match the SAS layout instead of failing the build. Default False.
 
     Returns:
         Dictionary with paths to created files:
@@ -112,10 +116,11 @@ def build_parquet_dataset(
     logger.info("Memory limit: %s", memory_limit)
 
     sas_labels_file: Path | None = None
+    file_summaries: list[dict] | None = None
     try:
         # Check if we have existing parquet files or need to convert from data files
         parquet_files = list(data_dir.glob("*.parquet"))
-        data_files = list(data_dir.glob("*.dat"))
+        data_files = sorted(data_dir.glob("*.dat"))
 
         if parquet_files and not data_files:
             # Working with existing parquet files
@@ -128,25 +133,12 @@ def build_parquet_dataset(
                     shutil.copy2(pf, output_dir / pf.name)
 
         elif data_files:
-            # Convert data files to parquet
             logger.info(f"Found {len(data_files)} NCDB data files")
-
-            # For now, this delegates to existing functionality
-            # This needs to be properly integrated with the new architecture
-            logger.info("Converting data files to parquet format...")
-            from .database_builder import build_database, find_sas_labels_file
-
             sas_labels_file = find_sas_labels_file(data_dir)
-            # The dictionary is generated below, after transformations.
-            result = build_database(data_dir, generate_dictionary=False)
-            existing_parquet_dir = Path(result['output_dir'])
-
-            # Copy files to our output directory if different
-            if existing_parquet_dir != output_dir:
-                import shutil
-                for item in existing_parquet_dir.iterdir():
-                    if item.is_file():
-                        shutil.copy2(item, output_dir / item.name)
+            logger.info("Using SAS labels file: %s", sas_labels_file.name)
+            file_summaries = convert_dat_files(
+                data_files, sas_labels_file, output_dir, allow_bad_lines
+            )
 
         else:
             raise FileNotFoundError(
@@ -181,7 +173,9 @@ def build_parquet_dataset(
 
         # Create summary file
         summary_path = output_dir / "dataset_summary.json"
-        create_summary_file(summary_path, data_dir, output_dir, dataset_info)
+        create_summary_file(
+            summary_path, data_dir, output_dir, dataset_info, file_summaries
+        )
 
         logger.info("NCDB dataset build completed successfully")
 
@@ -206,7 +200,8 @@ def create_summary_file(
     summary_path: Path,
     data_dir: Path,
     output_dir: Path,
-    dataset_info: dict | None
+    dataset_info: dict | None,
+    file_summaries: list[dict] | None = None,
 ) -> None:
     """Create a summary file with dataset information.
 
@@ -215,6 +210,7 @@ def create_summary_file(
         data_dir: Original data directory
         output_dir: Output directory
         dataset_info: Dataset inspection information
+        file_summaries: Per-file conversion results, when .dat files were converted
     """
     import json
 
@@ -222,7 +218,8 @@ def create_summary_file(
         'build_timestamp': datetime.now().isoformat(),
         'data_directory': str(data_dir),
         'output_directory': str(output_dir),
-        'dataset_info': dataset_info
+        'dataset_info': dataset_info,
+        'converted_files': file_summaries,
     }
 
     with open(summary_path, 'w') as f:

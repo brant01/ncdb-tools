@@ -8,12 +8,14 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from ncdb_tools._internal.validation import NCDBValidationError
-from ncdb_tools.dataset_builder import (
-    _extract_tumor_type,
-    build_dataset,
+from ncdb_tools._internal.ingest import (
+    convert_dat_file,
+    convert_dat_files,
+    extract_tumor_type,
+    find_sas_labels_file,
     validate_layout,
 )
+from ncdb_tools._internal.validation import NCDBValidationError
 
 # Layout: ID 1-4, AGE 5-7, STAGE 8-10, SITE 11-14 -> record length 14
 SAS_TEXT = """DATA ncdb_puf;
@@ -54,63 +56,64 @@ def _write_dat(tmp_path: Path, lines: list[str], newline: str = "\n") -> Path:
 
 
 @pytest.mark.unit
-class TestBuildDataset:
-    def test_build_dataset_valid_file_writes_all_rows(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file)
+class TestConvertDatFile:
+    def test_convert_dat_file_valid_file_writes_all_rows(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS), sas_file)
         assert pl.read_parquet(out).height == 3
 
-    def test_build_dataset_stage_codes_preserved_as_strings(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file)
+    def test_convert_dat_file_stage_codes_kept_as_strings(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS), sas_file)
         df = pl.read_parquet(out)
         assert df["TNM_CLIN_STAGE_GROUP"].to_list() == ["4A", "99", None]
         assert df["TNM_CLIN_STAGE_GROUP"].dtype == pl.String
 
-    def test_build_dataset_age_kept_as_raw_code(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file)
+    def test_convert_dat_file_age_kept_as_raw_code(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS), sas_file)
         assert pl.read_parquet(out)["AGE"].to_list() == ["090", "045", "999"]
 
-    def test_build_dataset_all_raw_columns_are_strings(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file)
+    def test_convert_dat_file_all_raw_columns_are_strings(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS), sas_file)
         schema = pl.read_parquet_schema(out)
         assert all(dtype == pl.String for dtype in schema.values())
 
-    def test_build_dataset_adds_tumor_type_and_source(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file)
+    def test_convert_dat_file_adds_tumor_type_and_source(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS), sas_file)
         df = pl.read_parquet(out)
         assert df["_tumor_type"].unique().to_list() == ["Lip"]
         assert df["_source_file"].unique().to_list() == ["NCDBPUF_Lip.3.2024.0.dat"]
 
-    def test_build_dataset_crlf_line_endings_accepted(self, tmp_path, sas_file):
-        out = build_dataset(_write_dat(tmp_path, RECORDS, "\r\n"), sas_file)
+    def test_convert_dat_file_crlf_line_endings_accepted(self, tmp_path, sas_file):
+        out = convert_dat_file(_write_dat(tmp_path, RECORDS, "\r\n"), sas_file)
         df = pl.read_parquet(out)
         assert df.height == 3
         assert df["PRIMARY_SITE"].to_list() == ["C000", "C001", "C009"]
 
-    def test_build_dataset_blank_lines_ignored(self, tmp_path, sas_file):
+    def test_convert_dat_file_blank_lines_ignored(self, tmp_path, sas_file):
         dat = _write_dat(tmp_path, [RECORDS[0], "", RECORDS[1]])
-        out = build_dataset(dat, sas_file)
+        out = convert_dat_file(dat, sas_file)
         assert pl.read_parquet(out).height == 2
 
-    def test_build_dataset_wrong_length_line_raises(self, tmp_path, sas_file):
+    def test_convert_dat_file_wrong_length_line_raises(self, tmp_path, sas_file):
         dat = _write_dat(tmp_path, [RECORDS[0], RECORDS[1] + "XX"])
         with pytest.raises(NCDBValidationError, match="line 2 has 16 chars"):
-            build_dataset(dat, sas_file)
+            convert_dat_file(dat, sas_file)
 
-    def test_build_dataset_layout_mismatch_raises(self, tmp_path, sas_file):
+    def test_convert_dat_file_layout_mismatch_raises(self, tmp_path, sas_file):
         """A release with a different record length must not yield empty output."""
         dat = _write_dat(tmp_path, [r + "PADDING" for r in RECORDS])
         with pytest.raises(NCDBValidationError, match="3 of 3 lines"):
-            build_dataset(dat, sas_file)
+            convert_dat_file(dat, sas_file)
 
-    def test_build_dataset_allow_bad_lines_drops_them(self, tmp_path, sas_file):
+    def test_convert_dat_file_allow_bad_lines_drops_them(self, tmp_path, sas_file):
         dat = _write_dat(tmp_path, [RECORDS[0], "SHORT", RECORDS[2]])
-        out = build_dataset(dat, sas_file, allow_bad_lines=True)
+        out = convert_dat_file(dat, sas_file, allow_bad_lines=True)
         assert pl.read_parquet(out)["PUF_CASE_ID"].to_list() == ["A001", "A003"]
 
-    def test_build_dataset_custom_output_path(self, tmp_path, sas_file):
+    def test_convert_dat_file_custom_output_path(self, tmp_path, sas_file):
         target = tmp_path / "out" / "lip.parquet"
         target.parent.mkdir()
-        out = build_dataset(_write_dat(tmp_path, RECORDS), sas_file, output_file=target)
+        dat = _write_dat(tmp_path, RECORDS)
+        out = convert_dat_file(dat, sas_file, output_file=target)
         assert out == target and target.exists()
 
 
@@ -149,4 +152,38 @@ class TestValidateLayout:
     ],
 )
 def test_extract_tumor_type_various_names_returns_site(filename, expected):
-    assert _extract_tumor_type(filename) == expected
+    assert extract_tumor_type(filename) == expected
+
+
+@pytest.mark.unit
+class TestConvertDatFiles:
+    def test_convert_dat_files_returns_summary_per_file(self, tmp_path, sas_file):
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+        summaries = convert_dat_files(
+            [_write_dat(tmp_path, RECORDS)], sas_file, out_dir
+        )
+        assert summaries[0]["tumor_type"] == "Lip"
+        assert summaries[0]["rows"] == 3
+
+    def test_convert_dat_files_any_failure_raises(self, tmp_path, sas_file):
+        """One bad file must fail the build, not yield a partial dataset."""
+        good = _write_dat(tmp_path, RECORDS)
+        bad = tmp_path / "NCDBPUF_Bad.3.2024.0.dat"
+        bad.write_text("SHORT\n")
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+        with pytest.raises(RuntimeError, match="1 of 2 files failed.*NCDBPUF_Bad"):
+            convert_dat_files([good, bad], sas_file, out_dir)
+
+
+@pytest.mark.unit
+class TestFindSasLabelsFile:
+    def test_find_sas_labels_file_prefers_label_name(self, tmp_path):
+        (tmp_path / "a_import.sas").write_text("")
+        (tmp_path / "b_labels.sas").write_text("")
+        assert find_sas_labels_file(tmp_path).name == "b_labels.sas"
+
+    def test_find_sas_labels_file_missing_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            find_sas_labels_file(tmp_path)
