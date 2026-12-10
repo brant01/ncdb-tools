@@ -10,7 +10,7 @@ import polars as pl
 
 from ._internal.validation import sanitize_path_for_logging, validate_directory
 from .data_dictionary import generate_data_dictionary
-from .dataset_builder import build_dataset
+from .dataset_builder import _extract_tumor_type, build_dataset
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 def build_database(
     data_dir: str | Path,
     output_subdir: str | None = None,
-    batch_size: int = 10000,
+    allow_bad_lines: bool = False,
+    generate_dictionary: bool = True,
 ) -> dict[str, Any]:
     """
     Build complete NCDB database from directory of .dat files.
@@ -33,7 +34,10 @@ def build_database(
     Args:
         data_dir: Directory containing NCDB .dat files and SAS labels file
         output_subdir: Name for output subdirectory (defaults to ncdb_parquet_YYYYMMDD)
-        batch_size: Number of rows to process at once during conversion
+        allow_bad_lines: Drop (with a warning) lines whose length does not
+            match the SAS layout instead of failing. Default False.
+        generate_dictionary: Write CSV/JSON/HTML data dictionaries. Set False
+            when the caller generates them after further transformation.
 
     Returns:
         Dictionary with paths to:
@@ -53,25 +57,13 @@ def build_database(
     )
 
     # Find all .dat files
-    dat_files = list(data_dir.glob("*.dat"))
+    dat_files = sorted(data_dir.glob("*.dat"))
     if not dat_files:
         raise FileNotFoundError(f"No .dat files found in {data_dir}")
 
     logger.info("Found %d data files", len(dat_files))
 
-    # Find SAS labels file
-    sas_files = list(data_dir.glob("*.sas"))
-    if not sas_files:
-        raise FileNotFoundError(f"No SAS labels file found in {data_dir}")
-    if len(sas_files) > 1:
-        # Pick the one with "label" in the name, or the first one
-        sas_file = next(
-            (f for f in sas_files if "label" in f.name.lower()), sas_files[0]
-        )
-        logger.info("Multiple SAS files found, using: %s", sas_file.name)
-    else:
-        sas_file = sas_files[0]
-
+    sas_file = find_sas_labels_file(data_dir)
     logger.info("Using SAS labels file: %s", sas_file.name)
 
     # Create output directory
@@ -86,6 +78,7 @@ def build_database(
     # Convert each .dat file to parquet and collect summary info
     parquet_files = []
     file_summaries: list[dict[str, Any]] = []
+    failures: list[str] = []
     total_size_mb = 0.0
     start_time = time.time()
 
@@ -106,19 +99,17 @@ def build_database(
                 input_file=dat_file,
                 sas_labels_file=sas_file,
                 output_file=output_file,
-                batch_size=batch_size,
+                allow_bad_lines=allow_bad_lines,
             )
 
             # Get row count and compressed size
             df = pl.scan_parquet(parquet_path)
-            row_count = df.select(pl.count()).collect().item()
+            row_count = df.select(pl.len()).collect().item()
             compressed_size_mb = parquet_path.stat().st_size / 1024 / 1024
             total_size_mb += compressed_size_mb
 
             # Extract tumor type from filename
-            tumor_type = dat_file.name.replace(
-                "NCDBPUF_", ""
-            ).replace(".3.2021.0.dat", "")
+            tumor_type = _extract_tumor_type(dat_file.name)
 
             file_summaries.append({
                 "tumor_type": tumor_type,
@@ -133,10 +124,13 @@ def build_database(
 
         except (OSError, ValueError, pl.exceptions.ComputeError) as e:
             logger.error("Failed to process %s: %s", dat_file.name, e)
-            continue
+            failures.append(dat_file.name)
 
-    if not parquet_files:
-        raise RuntimeError("No parquet files were created successfully")
+    if failures:
+        raise RuntimeError(
+            f"{len(failures)} of {len(dat_files)} files failed to convert: "
+            f"{', '.join(failures)}. See the log above for details."
+        )
 
     logger.info("Converted %d files successfully", len(parquet_files))
 
@@ -159,20 +153,17 @@ def build_database(
         ),
     }
 
-    # Generate data dictionary from all parquet files
-    logger.info("Generating data dictionary...")
-
-    # Use the output directory as the dataset path (it contains all parquet files)
-    dict_paths = generate_data_dictionary(
-        dataset_path=output_dir,
-        output_dir=output_dir,
-        formats=["csv", "json", "html"],
-        include_stats=True,
-        sample_size=10000,
-        sas_labels_file=sas_file,
-    )
-
-    logger.info("Data dictionary created")
+    dict_paths: dict[str, Path] = {}
+    if generate_dictionary:
+        logger.info("Generating data dictionary...")
+        dict_paths = generate_data_dictionary(
+            dataset_path=output_dir,
+            output_dir=output_dir,
+            formats=["csv", "json", "html"],
+            include_stats=True,
+            sas_labels_file=sas_file,
+        )
+        logger.info("Data dictionary created")
 
     # Create summary report
     summary_path = output_dir / "conversion_summary.txt"
@@ -206,3 +197,21 @@ def build_database(
     )
 
     return result
+
+
+def find_sas_labels_file(data_dir: Path) -> Path:
+    """Return the SAS labels file in ``data_dir``.
+
+    Prefers a file with "label" in its name when several .sas files exist.
+
+    Raises:
+        FileNotFoundError: If no .sas file is present.
+    """
+    sas_files = sorted(data_dir.glob("*.sas"))
+    if not sas_files:
+        raise FileNotFoundError(f"No SAS labels file found in {data_dir}")
+    if len(sas_files) == 1:
+        return sas_files[0]
+    sas_file = next((f for f in sas_files if "label" in f.name.lower()), sas_files[0])
+    logger.info("Multiple SAS files found, using: %s", sas_file.name)
+    return sas_file

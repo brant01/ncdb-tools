@@ -155,18 +155,20 @@ def apply_ncdb_specific_transformations(df: pl.DataFrame) -> pl.DataFrame:
 
     # Age processing - create numeric version while preserving original
     if "AGE" in df.columns:
+        # NCDB codes AGE as 3 digits: "090" = 90 or older (HIPAA top-code),
+        # "999" = unknown. "90+" is accepted for older/hand-made data. The
+        # column is normalised to a zero-padded string so integer-typed AGE
+        # columns are handled too.
+        age = pl.col("AGE").cast(pl.Utf8).str.strip_chars().str.zfill(3)
+        is_90_plus = age.is_in(["090", "90+"]).fill_null(False)
         transformations.extend([
-            # Create numeric age (convert "90+" to 90)
-            pl.when(pl.col("AGE") == "90+")
-            .then(90)
-            .otherwise(pl.col("AGE").cast(pl.Int64, strict=False))
+            pl.when(is_90_plus)
+            .then(pl.lit(90, dtype=pl.Int64))
+            .when(age == "999")
+            .then(pl.lit(None, dtype=pl.Int64))
+            .otherwise(age.cast(pl.Int64, strict=False))
             .alias("AGE_AS_INT"),
-
-            # Flag for 90+ ages
-            pl.when(pl.col("AGE") == "90+")
-            .then(True)
-            .otherwise(False)
-            .alias("AGE_IS_90_PLUS")
+            is_90_plus.alias("AGE_IS_90_PLUS"),
         ])
 
     # Create tumor site groupings based on PRIMARY_SITE

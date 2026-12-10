@@ -36,7 +36,7 @@ class NCDBQuery:
         >>> # Use any Polars LazyFrame method directly
         >>> df = (NCDBQuery("path/to/parquet/dir")
         ...       .filter_by_histology([8140, 8500])  # Adenocarcinoma codes
-        ...       .filter(pl.col("AGE") > 50)
+        ...       .filter(pl.col("AGE_AS_INT") > 50)
         ...       .select(["PUF_CASE_ID", "AGE", "YEAR_OF_DIAGNOSIS", "PRIMARY_SITE"])
         ...       .collect())
 
@@ -44,10 +44,10 @@ class NCDBQuery:
         >>> df = (NCDBQuery("path/to/parquet/dir")
         ...       .filter_by_primary_site("C509")
         ...       .drop_missing_vital_status()
-        ...       .filter(pl.col("AGE") > 50)
-        ...       .with_columns(pl.col("AGE").alias("patient_age"))
+        ...       .filter(pl.col("AGE_AS_INT") > 50)
+        ...       .with_columns(pl.col("AGE_AS_INT").alias("patient_age"))
         ...       .group_by("YEAR_OF_DIAGNOSIS")
-        ...       .agg(pl.count())
+        ...       .agg(pl.len())
         ...       .collect())
     """
 
@@ -86,7 +86,10 @@ class NCDBQuery:
         if isinstance(years, int):
             years = [years]
 
-        self._lf = self._lf.filter(pl.col(YEAR_COLUMN).is_in(years))
+        # YEAR_OF_DIAGNOSIS is stored as a string; compare as strings so this
+        # works whether the column is string- or integer-typed.
+        year_strs = [str(y) for y in years]
+        self._lf = self._lf.filter(pl.col(YEAR_COLUMN).cast(pl.Utf8).is_in(year_strs))
         return self
 
     def filter_by_primary_site(self, sites: str | list[str]) -> Self:
@@ -302,9 +305,9 @@ def load_data(
         >>> # Chain with Polars operations
         >>> df = (load_data("/path/to/ncdb_parquet/")
         ...       .filter_by_histology([8140])  # Adenocarcinoma
-        ...       .filter(pl.col("AGE") > 50)
+        ...       .filter(pl.col("AGE_AS_INT") > 50)
         ...       .group_by("PRIMARY_SITE")
-        ...       .agg(pl.count())
+        ...       .agg(pl.len())
         ...       .collect())
     """
     query = NCDBQuery(parquet_path)

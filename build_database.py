@@ -1,37 +1,36 @@
 #!/usr/bin/env python3
-"""
-Command-line script to build NCDB database from .dat files.
+"""Build an NCDB parquet dataset from a PUF release folder.
 
 Usage:
-    uv run build_database.py <data_directory>
+    uv run build_database.py <data_directory> [output_directory]
 
-This script will:
-1. Find all .dat files in the specified directory
-2. Locate the SAS labels file
-3. Create a timestamped output subdirectory
-4. Convert all .dat files to parquet format
-5. Generate comprehensive data dictionaries (CSV, JSON, HTML)
+The data directory must contain the NCDBPUF_*.dat files and the release's
+SAS labels file. This converts every .dat file to parquet (failing loudly if
+any record does not match the SAS layout), adds derived columns (AGE_AS_INT,
+AGE_IS_90_PLUS, SITE_GROUP, HISTOLOGY_GROUP) and writes data dictionaries.
+Output defaults to <data_directory>/ncdb_parquet_YYYYMMDD/.
 """
 
 import sys
-from pathlib import Path
-from ncdb_tools import build_database
 
-def main():
-    if len(sys.argv) != 2:
-        print("Usage: uv run build_database.py <data_directory>")
-        print("\nExample:")
-        print("  uv run build_database.py \"R:\\Jason\\NCDB\\NCDB_PUF_DATA_Sep-14-2024\"")
+from ncdb_tools import build_parquet_dataset
+
+
+def main() -> int:
+    if len(sys.argv) not in (2, 3):
+        print("Usage: uv run build_database.py <data_directory> [output_directory]")
         return 1
-    
-    data_dir = sys.argv[1]
-    
+
+    output_dir = sys.argv[2] if len(sys.argv) == 3 else None
     try:
-        result = build_database(data_dir=data_dir)
-        return 0
+        result = build_parquet_dataset(data_dir=sys.argv[1], output_dir=output_dir)
     except Exception as e:
         print(f"Error: {e}")
         return 1
 
+    print(f"Dataset created: {result['parquet_dir']}")
+    return 0
+
+
 if __name__ == "__main__":
-    exit(main())
+    sys.exit(main())

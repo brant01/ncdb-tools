@@ -11,7 +11,7 @@
 - Group columns end with `_GROUP`
 
 ## Age Handling (HIPAA)
-- Original `AGE` column may contain special values for 90+
+- Original `AGE` is a 3-digit string code: `090` = 90 or older, `999` = unknown
 - Use `AGE_AS_INT` for numeric comparisons
 - Use `AGE_IS_90_PLUS` flag for accurate 90+ identification
 
@@ -21,7 +21,9 @@
 - Use `collect()` only at the end of a query chain
 
 ## Input File Handling
-- NCDB .dat files are fixed-width format (1032 chars, 338 columns)
+- NCDB .dat files are fixed-width; the layout changes between PUF years
+  (2024 PUF: 1095 chars, 346 columns). Derive it from the SAS file, never hardcode
+- Keep raw columns as strings at ingest; codes like stage `4A` or `999` must survive
 - Requires SAS labels file for column definitions
 - Use `sas_parser.py` for parsing label definitions
 

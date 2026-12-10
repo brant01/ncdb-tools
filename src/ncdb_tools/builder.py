@@ -111,6 +111,7 @@ def build_parquet_dataset(
     logger.info("Output directory: %s", sanitize_path_for_logging(output_dir))
     logger.info("Memory limit: %s", memory_limit)
 
+    sas_labels_file: Path | None = None
     try:
         # Check if we have existing parquet files or need to convert from data files
         parquet_files = list(data_dir.glob("*.parquet"))
@@ -133,10 +134,11 @@ def build_parquet_dataset(
             # For now, this delegates to existing functionality
             # This needs to be properly integrated with the new architecture
             logger.info("Converting data files to parquet format...")
-            from .database_builder import build_database
+            from .database_builder import build_database, find_sas_labels_file
 
-            # Use existing build_database function
-            result = build_database(str(data_dir))
+            sas_labels_file = find_sas_labels_file(data_dir)
+            # The dictionary is generated below, after transformations.
+            result = build_database(data_dir, generate_dictionary=False)
             existing_parquet_dir = Path(result['output_dir'])
 
             # Copy files to our output directory if different
@@ -171,7 +173,9 @@ def build_parquet_dataset(
             dict_gen = DataDictionaryGenerator()
             dictionary_path = dict_gen.generate_from_parquet(
                 output_dir,
-                output_file=output_dir / "data_dictionary.csv"
+                output_file=output_dir / "data_dictionary.csv",
+                formats=["csv", "json", "html"],
+                sas_labels_file=sas_labels_file,
             )
             logger.info(f"Data dictionary saved to: {dictionary_path}")
 

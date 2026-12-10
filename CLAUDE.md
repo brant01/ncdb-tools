@@ -13,12 +13,14 @@ Python package for working with NCDB (National Cancer Database) data.
 src/ncdb_tools/
 ├── __init__.py          # Public API exports
 ├── builder.py           # build_parquet_dataset() - ETL orchestration
+├── database_builder.py  # build_database() - converts every .dat in a folder
+├── dataset_builder.py   # build_dataset() - one fixed-width .dat -> parquet
 ├── query.py             # NCDBQuery class - fluent query API
 ├── config.py            # Environment variable management
 ├── constants.py         # Variable types, column groupings
 ├── data_dictionary.py   # DataDictionaryGenerator class
 └── _internal/
-    ├── ingest.py        # Fixed-width .dat file parsing
+    ├── ingest.py        # Unused stub (NotImplementedError)
     ├── sas_parser.py    # SAS label file parsing
     ├── transform.py     # Data transformations (age, site groups, etc.)
     ├── inspect.py       # File inspection utilities
@@ -39,12 +41,16 @@ uv run pytest
 
 # Build package
 uv build
+
+# Convert a PUF release folder (.dat files + SAS labels) to parquet
+uv run build_database.py /path/to/NCDB_PUF_DATA_folder [output_dir]
 ```
 
 ## Key Patterns
 
 ### Data Flow
-1. Fixed-width .dat files → `ingest.py` + `sas_parser.py` → raw parquet
+1. Fixed-width .dat files → `dataset_builder.py` + `sas_parser.py` → raw parquet
+   (all raw columns kept as strings; malformed lines abort the build)
 2. Raw parquet → `transform.py` → transformed parquet with derived columns
 3. Transformed parquet → `NCDBQuery` → filtered results
 
@@ -66,6 +72,9 @@ NCDB_MEMORY_LIMIT=8GB
 - Markers: `@unit`, `@integration`, `@slow`, `@requires_data`
 
 ## Data Notes
-- NCDB .dat files are fixed-width (1032 chars, 338 columns)
+- NCDB .dat files are fixed-width; layout changes between PUF years
+  (2021 PUF: 1032 chars / 338 cols; 2024 PUF: 1095 chars / 346 cols).
+  Record length is derived from the release's SAS INPUT statement.
+- AGE is a 3-digit code: `090` = 90 or older, `999` = unknown
 - Requires SAS labels file for column definitions
 - All data files are gitignored (PHI considerations)

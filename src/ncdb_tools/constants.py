@@ -12,9 +12,11 @@ constants used throughout the package.
 DATA_FILE_PATTERN = "NCDBPUF_*.dat"
 PARQUET_EXTENSION = ".parquet"
 
-# Fixed-width file specifications
-NCDB_RECORD_LENGTH = 1032
-NCDB_COLUMN_COUNT = 338
+# Fixed-width layout of the most recent PUF release supported (2024 PUF).
+# Reference only: ingest derives the record length from the release's SAS
+# file, because the layout changes between PUF years (2021 PUF: 1032 / 338).
+NCDB_RECORD_LENGTH = 1095
+NCDB_COLUMN_COUNT = 346
 
 # =============================================================================
 # Variables That Must Remain Strings

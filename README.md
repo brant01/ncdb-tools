@@ -57,7 +57,7 @@ df = (ncdb_tools.load_data("/path/to/parquet/dataset")
 
 # Explore before collecting
 query = ncdb_tools.load_data("/path/to/parquet/dataset")
-print(query)            # NCDBQuery(rows=2500000, cols=338, path=...)
+print(query)            # NCDBQuery(rows=2500000, cols=352, path=...)
 print(query.count())    # 2500000
 print(query.columns)    # ['PUF_CASE_ID', 'AGE', ...]
 
@@ -108,10 +108,10 @@ import polars as pl
 
 result = (ncdb_tools.load_data(path)
           .filter_by_primary_site(["C509"])
-          .select(["PUF_CASE_ID", "AGE", "PRIMARY_SITE", "YEAR_OF_DIAGNOSIS"])
-          .filter(pl.col("AGE") > 50)
+          .select(["PUF_CASE_ID", "AGE_AS_INT", "PRIMARY_SITE", "YEAR_OF_DIAGNOSIS"])
+          .filter(pl.col("AGE_AS_INT") > 50)
           .group_by("PRIMARY_SITE")
-          .agg(pl.count())
+          .agg(pl.len())
           .collect())
 ```
 
@@ -119,8 +119,8 @@ result = (ncdb_tools.load_data(path)
 
 `build_parquet_dataset()` automatically applies:
 
-1. **Data Type Conversion** -- Numeric columns detected and converted; clinical codes preserved as strings
-2. **Age Processing** -- Original `AGE` preserved; `AGE_AS_INT` (numeric, 90 for "90+") and `AGE_IS_90_PLUS` flag added
+1. **Lossless Ingest** -- Every raw NCDB column is stored as a string exactly as delivered (trimmed; blank becomes null), so codes such as stage `4A` or sentinel `999` survive. Cast in your analysis once sentinel codes are handled. Lines that do not match the SAS layout abort the build
+2. **Age Processing** -- Original `AGE` preserved; `AGE_AS_INT` (numeric; NCDB code `090` = 90+ becomes 90, `999` = unknown becomes null) and `AGE_IS_90_PLUS` flag added
 3. **Site Groupings** -- `SITE_GROUP` derived from primary site codes (Breast, Lung, Colon, etc.)
 4. **Histology Groupings** -- `HISTOLOGY_GROUP` for major cancer types (Adenocarcinoma, Squamous, Melanoma, etc.)
 5. **Schema Normalization** -- Consistent data types across all year files
@@ -155,8 +155,8 @@ treatment = (ncdb_tools.load_data(path)
     .lazy_frame
     .group_by("RX_SUMM_SURG_PRIM_SITE")
     .agg([
-        pl.count().alias("n"),
-        pl.col("DX_DEIDENTIFY_DAYS").mean().alias("mean_days"),
+        pl.len().alias("n"),
+        pl.col("DX_DEFSURG_STARTED_DAYS").cast(pl.Int64, strict=False).mean().alias("mean_days"),
     ])
     .sort("n", descending=True)
     .collect())

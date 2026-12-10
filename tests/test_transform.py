@@ -99,19 +99,32 @@ class TestApplyNcdbSpecificTransformations:
         assert ages[1] is None
         assert ages[2] == 60
 
-    def test_age_integer_dtype_raises_compute_error(self):
-        """Test that an integer-typed AGE column raises a ComputeError.
+    def test_age_integer_dtype_is_handled(self):
+        """Integer-typed AGE (e.g. older parquet) is normalised, not an error."""
+        df = pl.DataFrame({"AGE": pl.Series([45, 90, 999], dtype=pl.Int64)})
+        result = apply_ncdb_specific_transformations(df)
+        assert result["AGE_AS_INT"].to_list() == [45, 90, None]
+        assert result["AGE_IS_90_PLUS"].to_list() == [False, True, False]
 
-        The NCDB transform compares AGE to the string literal "90+" using
-        pl.when(pl.col("AGE") == "90+").  Polars raises ComputeError when
-        a string is compared to a numeric column.  AGE must always be stored
-        as Utf8 in the parquet files processed by this transform.
-        """
-        import polars.exceptions
+    def test_age_ncdb_code_090_sets_90_plus_flag(self):
+        """NCDB top-codes ages 90+ as '090'."""
+        df = pl.DataFrame({"AGE": ["090", "089", "045"]})
+        result = apply_ncdb_specific_transformations(df)
+        assert result["AGE_IS_90_PLUS"].to_list() == [True, False, False]
+        assert result["AGE_AS_INT"].to_list() == [90, 89, 45]
 
-        df = pl.DataFrame({"AGE": pl.Series([45, 60, 90], dtype=pl.Int64)})
-        with pytest.raises(polars.exceptions.ComputeError):
-            apply_ncdb_specific_transformations(df)
+    def test_age_ncdb_code_999_unknown_becomes_null(self):
+        """'999' means age unknown and must not become the number 999."""
+        df = pl.DataFrame({"AGE": ["999", "000"]})
+        result = apply_ncdb_specific_transformations(df)
+        assert result["AGE_AS_INT"].to_list() == [None, 0]
+        assert result["AGE_IS_90_PLUS"].to_list() == [False, False]
+
+    def test_age_null_sets_flag_false_and_int_null(self):
+        df = pl.DataFrame({"AGE": pl.Series([None, "050"], dtype=pl.Utf8)})
+        result = apply_ncdb_specific_transformations(df)
+        assert result["AGE_AS_INT"].to_list() == [None, 50]
+        assert result["AGE_IS_90_PLUS"].to_list() == [False, False]
 
     # -------------------------------------------------------------------------
     # SITE_GROUP
