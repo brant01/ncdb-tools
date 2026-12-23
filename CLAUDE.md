@@ -56,6 +56,9 @@ uv run build_database.py /path/to/NCDB_PUF_DATA_folder [output_dir]
 - `NEVER_NUMERIC_COLUMNS` in `constants.py` - columns that must stay as strings
 - `PRIMARY_SITE_COLUMN`, `HISTOLOGY_COLUMN` - cancer classification columns
 - Derived: `AGE_AS_INT`, `AGE_IS_90_PLUS`, `SITE_GROUP`, `HISTOLOGY_GROUP`
+- `SITE_GROUPS` - ICD-O-3 topography categories behind `SITE_GROUP`
+- `HISTOLOGY_GROUPS` - SEER "Histology recode - broad groupings" behind
+  `HISTOLOGY_GROUP`; groups ignore `BEHAVIOR`
 
 ### Environment Configuration
 ```bash
@@ -76,3 +79,10 @@ NCDB_MEMORY_LIMIT=8GB
 - AGE is a 3-digit code: `090` = 90 or older, `999` = unknown
 - Requires SAS labels file for column definitions
 - All data files are gitignored (PHI considerations)
+
+## Current Status
+- **Last Updated:** 2026-12-22 (version 0.5.0; datasets built with 0.4.0 or
+  earlier must be rebuilt)
+
+---
+<!-- pm:domain=general -->
