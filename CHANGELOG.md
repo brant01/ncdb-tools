@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-22
 
 **Rebuild any dataset made with 0.4.0 or earlier.** Those versions lost data at
 ingest: survival time (`DX_LASTCONTACT_DEATH_MONTHS`) and `LN_SIZE` became null,
