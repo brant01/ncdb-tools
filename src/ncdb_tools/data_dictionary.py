@@ -260,7 +260,7 @@ class DataDictionaryGenerator:
                 <td class="description">{row['description']}</td>
                 <td>{row['missing_count']:,}</td>
                 <td>{row['missing_pct']:.1f}%</td>
-                <td>{row['unique_values'] if row['unique_values'] is not None else 'N/A'}</td>  # noqa: E501
+                <td>{row['unique_values'] if row['unique_values'] is not None else 'N/A'}</td>
                 <td>{row['min'] if row['min'] is not None else 'N/A'}</td>
                 <td>{row['max'] if row['max'] is not None else 'N/A'}</td>
                 <td>{row['mean'] if row['mean'] is not None else 'N/A'}</td>
@@ -271,11 +271,11 @@ class DataDictionaryGenerator:
         </tbody>
     </table>
 
-    <div style="margin-top: 30px; padding: 15px; background-color: #f8f9fa; border-radius: 5px;">  # noqa: E501
+    <div style="margin-top: 30px; padding: 15px; background-color: #f8f9fa; border-radius: 5px;">
         <h3>Legend</h3>
         <p><span class="numeric" style="padding: 2px 8px;">Numeric variables</span></p>
         <p><span class="string" style="padding: 2px 8px;">String variables</span></p>
-        <p><span class="missing" style="padding: 2px 8px;">Variables with missing data</span></p>  # noqa: E501
+        <p><span class="missing" style="padding: 2px 8px;">Variables with missing data</span></p>
     </div>
 </body>
 </html>

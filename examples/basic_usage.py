@@ -52,7 +52,7 @@ def main():
               .filter_by_primary_site("C509")  # Breast, NOS
               .filter_by_year([2021])
               .drop_missing_vital_status()
-              .filter(pl.col("AGE") >= 50)  # Standard Polars filter
+              .filter(pl.col("AGE_AS_INT") >= 50)  # Standard Polars filter
               .select([
                   "PUF_CASE_ID",
                   "AGE", 
@@ -77,7 +77,7 @@ def main():
                        .lazy_frame
                        .group_by(["SEX", "RACE"])
                        .agg([
-                           pl.count().alias("count"),
+                           pl.len().alias("count"),
                            pl.col("AGE").cast(pl.Int64, strict=False).mean().alias("mean_age")
                        ])
                        .sort("count", descending=True)

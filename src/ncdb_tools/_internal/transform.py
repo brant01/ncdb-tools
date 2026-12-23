@@ -1,12 +1,15 @@
 """Transformation functions for NCDB data using Polars."""
 import logging
 from pathlib import Path
+from typing import TypeVar
 
 import polars as pl
 
-from ..constants import NEVER_NUMERIC_COLUMNS
+from ..constants import HISTOLOGY_GROUPS, NEVER_NUMERIC_COLUMNS, SITE_GROUPS
 
 logger = logging.getLogger(__name__)
+
+FrameType = TypeVar("FrameType", pl.DataFrame, pl.LazyFrame)
 
 
 def apply_transformations(
@@ -22,9 +25,7 @@ def apply_transformations(
     logger.info(f"Applying transformations to NCDB parquet files in {parquet_dir}")
 
     # First, determine global schema by examining all files
-    parquet_files = [
-        f for f in parquet_dir.glob("*.parquet") if f.name != "metadata.json"
-    ]
+    parquet_files = sorted(parquet_dir.glob("*.parquet"))
     logger.info("Determining global schema for consistent data types...")
     global_schema = determine_global_schema(parquet_files)
     logger.info(f"Global schema determined for {len(global_schema)} columns")
@@ -33,15 +34,14 @@ def apply_transformations(
     for parquet_file in parquet_files:
         logger.info(f"Transforming {parquet_file.name}")
 
-        # Read the parquet file
-        df = pl.read_parquet(parquet_file)
-
-        # Apply transformations
-        df = apply_data_type_conversions(df, global_schema)
-        df = apply_ncdb_specific_transformations(df)
-
-        # Write back to parquet
-        df.write_parquet(parquet_file)
+        # Stream to a temporary file, then swap it in, so memory use stays low
+        # and an interrupted run never leaves a half-written file behind
+        lf = pl.scan_parquet(parquet_file)
+        lf = apply_data_type_conversions(lf, global_schema)
+        lf = apply_ncdb_specific_transformations(lf)
+        temporary = parquet_file.with_suffix(".tmp")
+        lf.sink_parquet(temporary, compression="zstd")
+        temporary.replace(parquet_file)
 
         logger.info(f"Completed transformation of {parquet_file.name}")
 
@@ -113,8 +113,8 @@ def resolve_column_type(types: list[pl.DataType]) -> pl.DataType:
 
 
 def apply_data_type_conversions(
-    df: pl.DataFrame, target_schema: dict[str, pl.DataType]
-) -> pl.DataFrame:
+    df: FrameType, target_schema: dict[str, pl.DataType]
+) -> FrameType:
     """Apply data type conversions to match target schema.
 
     Args:
@@ -126,7 +126,7 @@ def apply_data_type_conversions(
     """
     conversions = []
 
-    current_schema = df.schema
+    current_schema = df.lazy().collect_schema()
 
     for col, target_type in target_schema.items():
         if col in current_schema and current_schema[col] != target_type:
@@ -142,7 +142,7 @@ def apply_data_type_conversions(
     return df
 
 
-def apply_ncdb_specific_transformations(df: pl.DataFrame) -> pl.DataFrame:
+def apply_ncdb_specific_transformations(df: FrameType) -> FrameType:
     """Apply NCDB-specific data transformations.
 
     Args:
@@ -152,9 +152,10 @@ def apply_ncdb_specific_transformations(df: pl.DataFrame) -> pl.DataFrame:
         DataFrame with NCDB-specific transformations applied
     """
     transformations = []
+    columns = df.lazy().collect_schema().names()
 
     # Age processing - create numeric version while preserving original
-    if "AGE" in df.columns:
+    if "AGE" in columns:
         # NCDB codes AGE as 3 digits: "090" = 90 or older (HIPAA top-code),
         # "999" = unknown. "90+" is accepted for older/hand-made data. The
         # column is normalised to a zero-padded string so integer-typed AGE
@@ -172,13 +173,13 @@ def apply_ncdb_specific_transformations(df: pl.DataFrame) -> pl.DataFrame:
         ])
 
     # Create tumor site groupings based on PRIMARY_SITE
-    if "PRIMARY_SITE" in df.columns:
+    if "PRIMARY_SITE" in columns:
         transformations.append(
             create_site_groups_expr().alias("SITE_GROUP")
         )
 
     # Create histology groupings
-    if "HISTOLOGY" in df.columns:
+    if "HISTOLOGY" in columns:
         transformations.append(
             create_histology_groups_expr().alias("HISTOLOGY_GROUP")
         )
@@ -191,38 +192,24 @@ def apply_ncdb_specific_transformations(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def create_site_groups_expr() -> pl.Expr:
-    """Create expression for grouping primary sites into major categories."""
+    """Group PRIMARY_SITE by its three-character ICD-O-3 category."""
+    mapping = {code: group for group, codes in SITE_GROUPS.items() for code in codes}
+    category = pl.col("PRIMARY_SITE").str.slice(0, 3)
     return (
-        pl.when(pl.col("PRIMARY_SITE").str.starts_with("C50"))
-        .then(pl.lit("Breast"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C78"))
-        .then(pl.lit("Lymph Node"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C77"))
-        .then(pl.lit("Lymph Node"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C71"))
-        .then(pl.lit("Brain/CNS"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C72"))
-        .then(pl.lit("Brain/CNS"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C43"))
-        .then(pl.lit("Skin/Melanoma"))
-        .when(pl.col("PRIMARY_SITE").str.starts_with("C44"))
-        .then(pl.lit("Skin/Melanoma"))
-        .otherwise(pl.lit("Other"))
+        pl.when(category.is_not_null())
+        .then(category.replace_strict(mapping, default="Other", return_dtype=pl.String))
     )
 
 
 def create_histology_groups_expr() -> pl.Expr:
-    """Create expression for grouping histology codes into major categories."""
+    """Group HISTOLOGY using the SEER broad groupings."""
+    mapping = {
+        str(block): name
+        for first, last, name in HISTOLOGY_GROUPS
+        for block in range(first // 10, last // 10 + 1)
+    }
+    block = pl.col("HISTOLOGY").cast(pl.String).str.slice(0, 3)
     return (
-        pl.when(pl.col("HISTOLOGY").str.starts_with("814"))
-        .then(pl.lit("Adenocarcinoma"))
-        .when(pl.col("HISTOLOGY").str.starts_with("805"))
-        .then(pl.lit("Squamous Cell Carcinoma"))
-        .when(pl.col("HISTOLOGY").str.starts_with("872"))
-        .then(pl.lit("Melanoma"))
-        .when(pl.col("HISTOLOGY").str.starts_with("959"))
-        .then(pl.lit("Lymphoma"))
-        .when(pl.col("HISTOLOGY").str.starts_with("967"))
-        .then(pl.lit("Lymphoma"))
-        .otherwise(pl.lit("Other"))
+        pl.when(block.is_not_null())
+        .then(block.replace_strict(mapping, default="Other", return_dtype=pl.String))
     )

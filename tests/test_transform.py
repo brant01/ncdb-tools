@@ -7,6 +7,7 @@ schema determination, type resolution, and data type conversions.
 All test data is synthetic and does not contain real medical data.
 """
 
+from itertools import pairwise
 
 import polars as pl
 import pytest
@@ -17,7 +18,11 @@ from ncdb_tools._internal.transform import (
     determine_global_schema,
     resolve_column_type,
 )
-from ncdb_tools.constants import NEVER_NUMERIC_COLUMNS
+from ncdb_tools.constants import (
+    HISTOLOGY_GROUPS,
+    NEVER_NUMERIC_COLUMNS,
+    SITE_GROUPS,
+)
 
 # =============================================================================
 # TestApplyNcdbSpecificTransformations
@@ -142,53 +147,37 @@ class TestApplyNcdbSpecificTransformations:
         result = apply_ncdb_specific_transformations(df)
         assert "SITE_GROUP" not in result.columns
 
-    def test_site_group_breast_from_c50(self):
-        """Test that C50.x sites map to the 'Breast' group."""
-        df = pl.DataFrame({"PRIMARY_SITE": ["C50", "C509", "C500"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert all(g == "Breast" for g in groups)
+    @pytest.mark.parametrize(
+        ("site", "group"),
+        [
+            ("C000", "Head and Neck"),
+            ("C079", "Head and Neck"),  # parotid
+            ("C099", "Head and Neck"),
+            ("C148", "Head and Neck"),
+            ("C301", "Head and Neck"),  # middle ear
+            ("C320", "Head and Neck"),
+            ("C73", "Thyroid"),
+            ("C739", "Thyroid"),
+            ("C751", "Other Endocrine"),  # pituitary
+            ("C700", "Brain/CNS"),  # meninges
+            ("C724", "Brain/CNS"),  # acoustic nerve
+            ("C449", "Skin"),
+            ("C509", "Breast"),
+            ("C341", "Lung"),
+            ("C770", "Lymph Node"),
+            ("C809", "Other"),
+            (None, None),
+        ],
+    )
+    def test_site_group(self, site, group):
+        """Test ICD-O-3 topography categories."""
+        df = pl.DataFrame({"PRIMARY_SITE": [site]}, schema={"PRIMARY_SITE": pl.String})
+        assert apply_ncdb_specific_transformations(df)["SITE_GROUP"][0] == group
 
-    def test_site_group_brain_cns_from_c71_c72(self):
-        """Test that C71 and C72 sites map to 'Brain/CNS'."""
-        df = pl.DataFrame({"PRIMARY_SITE": ["C710", "C719", "C720"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert all(g == "Brain/CNS" for g in groups)
-
-    def test_site_group_skin_melanoma_from_c43_c44(self):
-        """Test that C43 and C44 sites map to 'Skin/Melanoma'."""
-        df = pl.DataFrame({"PRIMARY_SITE": ["C430", "C440", "C449"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert all(g == "Skin/Melanoma" for g in groups)
-
-    def test_site_group_lymph_node_from_c77_c78(self):
-        """Test that C77 and C78 sites map to 'Lymph Node'."""
-        df = pl.DataFrame({"PRIMARY_SITE": ["C770", "C789"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert all(g == "Lymph Node" for g in groups)
-
-    def test_site_group_other_for_unknown_site(self):
-        """Test that sites not in any defined group fall into 'Other'."""
-        df = pl.DataFrame({"PRIMARY_SITE": ["C34", "C61", "C18", "C999"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert all(g == "Other" for g in groups)
-
-    def test_site_group_mixed_sites_assign_correct_groups(self):
-        """Test that mixed site codes each receive the correct group label."""
-        df = pl.DataFrame({
-            "PRIMARY_SITE": ["C50", "C71", "C43", "C34", "C77"],
-        })
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["SITE_GROUP"].to_list()
-        assert groups[0] == "Breast"
-        assert groups[1] == "Brain/CNS"
-        assert groups[2] == "Skin/Melanoma"
-        assert groups[3] == "Other"
-        assert groups[4] == "Lymph Node"
+    def test_each_site_category_has_one_group(self):
+        """Test that no topography category is listed twice."""
+        codes = [code for group in SITE_GROUPS.values() for code in group]
+        assert len(codes) == len(set(codes))
 
     # -------------------------------------------------------------------------
     # HISTOLOGY_GROUP
@@ -206,54 +195,40 @@ class TestApplyNcdbSpecificTransformations:
         result = apply_ncdb_specific_transformations(df)
         assert "HISTOLOGY_GROUP" not in result.columns
 
-    def test_histology_group_adenocarcinoma_from_814x(self):
-        """Test that 814x histology codes map to 'Adenocarcinoma'."""
-        df = pl.DataFrame({"HISTOLOGY": ["8140", "8141", "8145", "8149"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert all(g == "Adenocarcinoma" for g in groups)
+    @pytest.mark.parametrize(
+        ("histology", "group"),
+        [
+            ("8050", "Squamous Cell Neoplasms"),
+            ("8070", "Squamous Cell Neoplasms"),
+            ("8071", "Squamous Cell Neoplasms"),
+            ("8083", "Squamous Cell Neoplasms"),
+            ("8140", "Adenomas and Adenocarcinomas"),
+            ("8260", "Adenomas and Adenocarcinomas"),
+            ("8200", "Adenomas and Adenocarcinomas"),  # adenoid cystic
+            ("8430", "Mucoepidermoid Neoplasms"),
+            ("8500", "Ductal and Lobular Neoplasms"),
+            ("8693", "Paragangliomas and Glomus Tumors"),
+            ("8743", "Nevi and Melanomas"),
+            ("9440", "Gliomas"),
+            ("9530", "Meningiomas"),
+            ("9560", "Nerve Sheath Tumors"),  # schwannoma
+            ("9680", "NHL - Mature B-cell"),
+            ("9650", "Hodgkin Lymphomas"),
+            ("9989", "Myelodysplastic Syndrome"),
+            ("9999", "Other"),
+            (None, None),
+        ],
+    )
+    def test_histology_group(self, histology, group):
+        """Test SEER broad groupings."""
+        df = pl.DataFrame({"HISTOLOGY": [histology]}, schema={"HISTOLOGY": pl.String})
+        assert apply_ncdb_specific_transformations(df)["HISTOLOGY_GROUP"][0] == group
 
-    def test_histology_group_squamous_cell_from_805x(self):
-        """Test that 805x histology codes map to 'Squamous Cell Carcinoma'."""
-        df = pl.DataFrame({"HISTOLOGY": ["8050", "8051", "8052"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert all(g == "Squamous Cell Carcinoma" for g in groups)
-
-    def test_histology_group_melanoma_from_872x(self):
-        """Test that 872x histology codes map to 'Melanoma'."""
-        df = pl.DataFrame({"HISTOLOGY": ["8720", "8721", "8722"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert all(g == "Melanoma" for g in groups)
-
-    def test_histology_group_lymphoma_from_959x_and_967x(self):
-        """Test that both 959x and 967x histology codes map to 'Lymphoma'."""
-        df = pl.DataFrame({"HISTOLOGY": ["9590", "9591", "9670", "9671"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert all(g == "Lymphoma" for g in groups)
-
-    def test_histology_group_other_for_unrecognised_code(self):
-        """Test that unrecognised histology codes fall into 'Other'."""
-        df = pl.DataFrame({"HISTOLOGY": ["8500", "8520", "9999"]})
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert all(g == "Other" for g in groups)
-
-    def test_histology_group_mixed_codes_assign_correct_groups(self):
-        """Test that a mixed set of histology codes each get the right group label."""
-        df = pl.DataFrame({
-            "HISTOLOGY": ["8140", "8050", "8720", "9590", "9670", "8500"],
-        })
-        result = apply_ncdb_specific_transformations(df)
-        groups = result["HISTOLOGY_GROUP"].to_list()
-        assert groups[0] == "Adenocarcinoma"
-        assert groups[1] == "Squamous Cell Carcinoma"
-        assert groups[2] == "Melanoma"
-        assert groups[3] == "Lymphoma"
-        assert groups[4] == "Lymphoma"
-        assert groups[5] == "Other"
+    def test_histology_ranges_are_ordered_and_do_not_overlap(self):
+        """Test that each block belongs to at most one group."""
+        for (_, last, _), (first, _, _) in pairwise(HISTOLOGY_GROUPS):
+            assert last < first
+        assert all(a % 10 == 0 and b % 10 == 9 for a, b, _ in HISTOLOGY_GROUPS)
 
     # -------------------------------------------------------------------------
     # No-op when no transformable columns are present

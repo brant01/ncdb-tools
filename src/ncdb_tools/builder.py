@@ -18,11 +18,6 @@ from ._internal.validation import (
 )
 from .data_dictionary import DataDictionaryGenerator
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
 logger = logging.getLogger(__name__)
 
 
@@ -108,7 +103,12 @@ def build_parquet_dataset(
     file_handler.setFormatter(logging.Formatter(
         '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
     ))
-    logger.addHandler(file_handler)
+    # Attach to the package logger so ingest and transform messages are kept too
+    package_logger = logging.getLogger("ncdb_tools")
+    previous_level = package_logger.level
+    package_logger.addHandler(file_handler)
+    if package_logger.getEffectiveLevel() > logging.INFO:
+        package_logger.setLevel(logging.INFO)
 
     logger.info("Starting NCDB dataset build")
     logger.info("Data directory: %s", sanitize_path_for_logging(data_dir))
@@ -193,7 +193,9 @@ def build_parquet_dataset(
 
     finally:
         # Remove file handler to avoid duplicate logs
-        logger.removeHandler(file_handler)
+        package_logger.removeHandler(file_handler)
+        package_logger.setLevel(previous_level)
+        file_handler.close()
 
 
 def create_summary_file(

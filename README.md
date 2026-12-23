@@ -57,7 +57,7 @@ df = (ncdb_tools.load_data("/path/to/parquet/dataset")
 
 # Explore before collecting
 query = ncdb_tools.load_data("/path/to/parquet/dataset")
-print(query)            # NCDBQuery(rows=2500000, cols=352, path=...)
+print(query)            # NCDBQuery(path=..., rows=2,500,000)
 print(query.count())    # 2500000
 print(query.columns)    # ['PUF_CASE_ID', 'AGE', ...]
 
@@ -68,7 +68,7 @@ sample = query.sample(n=1000)
 
 ### Filter Methods
 
-All filter methods return `self` for chaining:
+Filter methods can be chained. Each returns a new query and leaves the original unchanged:
 
 ```python
 query = (ncdb_tools.load_data(path)
@@ -80,7 +80,7 @@ query = (ncdb_tools.load_data(path)
 
 | Method | Description |
 |--------|-------------|
-| `filter_by_primary_site(sites)` | Filter by ICD-O-3 primary site codes |
+| `filter_by_primary_site(sites)` | Filter by ICD-O-3 site codes: `"C320"`, `"C32.0"`, or `"C32"` for all subsites |
 | `filter_by_histology(codes)` | Filter by histology codes |
 | `filter_by_year(years)` | Filter by diagnosis year |
 | `drop_missing_vital_status()` | Remove cases with missing vital status |
@@ -121,8 +121,8 @@ result = (ncdb_tools.load_data(path)
 
 1. **Lossless Ingest** -- Every raw NCDB column is stored as a string exactly as delivered (trimmed; blank becomes null), so codes such as stage `4A` or sentinel `999` survive. Cast in your analysis once sentinel codes are handled. Lines that do not match the SAS layout abort the build
 2. **Age Processing** -- Original `AGE` preserved; `AGE_AS_INT` (numeric; NCDB code `090` = 90+ becomes 90, `999` = unknown becomes null) and `AGE_IS_90_PLUS` flag added
-3. **Site Groupings** -- `SITE_GROUP` derived from primary site codes (Breast, Lung, Colon, etc.)
-4. **Histology Groupings** -- `HISTOLOGY_GROUP` for major cancer types (Adenocarcinoma, Squamous, Melanoma, etc.)
+3. **Site Groupings** -- `SITE_GROUP` from the ICD-O-3 topography category (Head and Neck, Thyroid, Brain/CNS, Skin, etc.)
+4. **Histology Groupings** -- `HISTOLOGY_GROUP` follows the SEER "Histology recode - broad groupings". Groups ignore behavior, so filter on `BEHAVIOR` as well (`3` = invasive)
 5. **Schema Normalization** -- Consistent data types across all year files
 
 ## Cancer-Specific Filtering
@@ -171,9 +171,9 @@ from ncdb_tools import DataDictionaryGenerator
 
 gen = DataDictionaryGenerator()
 gen.generate_from_parquet(
-    parquet_dir="/path/to/dataset",
+    "/path/to/dataset",
     output_file="data_dictionary.html",
-    format="html",
+    formats=["html"],
 )
 ```
 

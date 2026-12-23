@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.5.0] - Unreleased
+
+**Rebuild any dataset made with 0.4.0 or earlier.** Those versions lost data at
+ingest: survival time (`DX_LASTCONTACT_DEATH_MONTHS`) and `LN_SIZE` became null,
+lettered stage groups such as `4A` became null, and every record of the 2024 PUF
+was dropped.
+
+### Fixed
+- Ingest reads the record length from the release's SAS file, so the 2021 and
+  2024 PUFs both work; malformed lines and failed files stop the build
+- All raw columns are kept as strings exactly as delivered
+- `AGE` codes `090` (90 or older) and `999` (unknown) are decoded correctly
+- `HISTOLOGY_GROUP` missed most squamous cell carcinomas (8070-8089), most
+  melanomas and most lymphomas
+- `SITE_GROUP` had no head and neck, thyroid or other common groups
+- Filters no longer modify the query they are called on; reusing a base query
+  used to stack the filters silently
+- `filter_by_year()` works on the string year column
+- `filter_by_primary_site()` accepts "C32.0" and whole categories ("C32"), and
+  both it and `filter_by_histology()` warn about malformed codes, which used to
+  return zero cases without explanation
+- Importing the package no longer changes the application's logging setup
+- Stray "# noqa" text in the HTML data dictionary
+
+### Changed
+- `HISTOLOGY_GROUP` uses the SEER "Histology recode - broad groupings", so its
+  labels changed (for example "Squamous Cell Neoplasms", "Nevi and Melanomas").
+  Groups ignore behavior; combine with `BEHAVIOR` for invasive disease
+- `SITE_GROUP` covers 26 ICD-O-3 topography groups; "Skin/Melanoma" is now "Skin"
+- Transformations stream each file instead of loading it into memory
+- `build_parquet_dataset()` converts straight into `output_dir`, accepts
+  `allow_bad_lines` and records per-file results in `dataset_summary.json`
+
+### Added
+- `DataDictionaryGenerator` is exported from the package
+
 ## [0.4.0] - 2026-02-23
 
 ### Fixed

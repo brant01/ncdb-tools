@@ -3,6 +3,8 @@
 This module provides a fluent API for filtering NCDB data that integrates
 seamlessly with Polars LazyFrame operations.
 """
+import re
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -67,10 +69,21 @@ class NCDBQuery:
             self._lf = pl.scan_parquet(self.parquet_path)
         else:
             # Directory containing parquet files
-            parquet_files = list(self.parquet_path.glob("*.parquet"))
+            parquet_files = sorted(self.parquet_path.glob("*.parquet"))
             if not parquet_files:
                 raise ValueError(f"No parquet files found in directory: {parquet_path}")
             self._lf = pl.scan_parquet(parquet_files)
+
+    def _with(self, lf: pl.LazyFrame) -> Self:
+        """Return a new query on the same dataset with a different LazyFrame.
+
+        Filters never modify the query they are called on, so several cohorts
+        can be built from one base query.
+        """
+        new_query = self.__class__.__new__(self.__class__)
+        new_query.parquet_path = self.parquet_path
+        new_query._lf = lf
+        return new_query
 
     # NCDB-specific filter methods
 
@@ -81,7 +94,7 @@ class NCDBQuery:
             years: Single year or list of years to include
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
         if isinstance(years, int):
             years = [years]
@@ -89,23 +102,41 @@ class NCDBQuery:
         # YEAR_OF_DIAGNOSIS is stored as a string; compare as strings so this
         # works whether the column is string- or integer-typed.
         year_strs = [str(y) for y in years]
-        self._lf = self._lf.filter(pl.col(YEAR_COLUMN).cast(pl.Utf8).is_in(year_strs))
-        return self
+        return self._with(
+            self._lf.filter(pl.col(YEAR_COLUMN).cast(pl.Utf8).is_in(year_strs))
+        )
 
     def filter_by_primary_site(self, sites: str | list[str]) -> Self:
         """Filter by primary site code(s).
 
         Args:
-            sites: Single site code or list of ICD-O-3 primary site codes
+            sites: Single site code or list of ICD-O-3 primary site codes. A
+                category such as "C32" matches all of its subsites, and the
+                decimal point is optional ("C32.0" is the same as "C320").
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
+
+        Warns:
+            UserWarning: If a code is malformed and so cannot match any case
         """
         if isinstance(sites, str):
             sites = [sites]
 
-        self._lf = self._lf.filter(pl.col(PRIMARY_SITE_COLUMN).is_in(sites))
-        return self
+        codes = [site.strip().upper().replace(".", "") for site in sites]
+        invalid = [s for s, c in zip(sites, codes) if not re.fullmatch(r"C\d{2,3}", c)]
+        if invalid:
+            warnings.warn(
+                f"Not ICD-O-3 site codes, so no case can match: {invalid}. "
+                f"Use e.g. 'C320'",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        site = pl.col(PRIMARY_SITE_COLUMN)
+        return self._with(
+            self._lf.filter(site.is_in(codes) | site.str.slice(0, 3).is_in(codes))
+        )
 
     def filter_by_histology(
         self, codes: int | str | list[int | str]
@@ -117,25 +148,33 @@ class NCDBQuery:
                    (accepts integers or strings)
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
         if not isinstance(codes, list):
             codes = [codes]
 
         # Convert all codes to strings for consistency
-        str_codes = [str(code) for code in codes]
+        str_codes = [str(code).strip() for code in codes]
+        invalid = [code for code in str_codes if not re.fullmatch(r"\d{4}", code)]
+        if invalid:
+            warnings.warn(
+                f"Not 4-digit histology codes, so no case can match: {invalid}. "
+                f"Filter on BEHAVIOR separately",
+                UserWarning,
+                stacklevel=2,
+            )
 
-        self._lf = self._lf.filter(pl.col(HISTOLOGY_COLUMN).is_in(str_codes))
-        return self
+        return self._with(
+            self._lf.filter(pl.col(HISTOLOGY_COLUMN).cast(pl.Utf8).is_in(str_codes))
+        )
 
     def drop_missing_vital_status(self) -> Self:
         """Remove cases with missing vital status.
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
-        self._lf = self._lf.filter(pl.col(VITAL_STATUS_COLUMN).is_not_null())
-        return self
+        return self._with(self._lf.filter(pl.col(VITAL_STATUS_COLUMN).is_not_null()))
 
     def filter_active_variables(self) -> Self:
         """Keep only variables that have data in the most recent year.
@@ -144,7 +183,7 @@ class NCDBQuery:
         no longer collected or were only collected in older years.
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
         # Get the most recent year in the dataset
         recent_year_lf = self._lf.select(pl.col(YEAR_COLUMN).max())
@@ -163,28 +202,25 @@ class NCDBQuery:
             if null_counts[col].item() < total_rows
         ]
 
-        self._lf = self._lf.select(active_columns)
-        return self
+        return self._with(self._lf.select(active_columns))
 
     def select_demographics(self) -> Self:
         """Select common demographic variables.
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
         available_columns = [col for col in DEMOGRAPHIC_COLUMNS if col in self.columns]
-        self._lf = self._lf.select(available_columns)
-        return self
+        return self._with(self._lf.select(available_columns))
 
     def select_outcomes(self) -> Self:
         """Select common outcome variables.
 
         Returns:
-            Self for method chaining
+            A new query, for method chaining
         """
         available_columns = [col for col in OUTCOME_COLUMNS if col in self.columns]
-        self._lf = self._lf.select(available_columns)
-        return self
+        return self._with(self._lf.select(available_columns))
 
     # Convenience methods for data access
 
@@ -251,6 +287,10 @@ class NCDBQuery:
     # Delegate all other methods to the LazyFrame
     def __getattr__(self, name: str) -> Any:
         """Delegate any missing methods to the underlying LazyFrame."""
+        # copy and pickle probe for special methods and for _lf before it is set.
+        # Those must not be passed on to the LazyFrame.
+        if name == "_lf" or name.startswith("__"):
+            raise AttributeError(name)
         attr = getattr(self._lf, name)
 
         # If it's a method that returns a LazyFrame, wrap it
@@ -258,11 +298,7 @@ class NCDBQuery:
             def wrapper(*args: Any, **kwargs: Any) -> Any:
                 result = attr(*args, **kwargs)
                 if isinstance(result, pl.LazyFrame):
-                    # Create a new instance with the updated LazyFrame
-                    new_query = self.__class__.__new__(self.__class__)
-                    new_query.parquet_path = self.parquet_path
-                    new_query._lf = result
-                    return new_query
+                    return self._with(result)
                 return result
             return wrapper
 

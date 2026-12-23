@@ -1,5 +1,6 @@
 """Tests for NCDB query functionality."""
 
+import copy
 
 import polars as pl
 import pytest
@@ -201,3 +202,48 @@ class TestQueryIntegration:
 
         assert isinstance(result, int)
         assert result >= 0
+
+
+@pytest.fixture
+def small_query(tmp_path) -> NCDBQuery:
+    """Query over four synthetic cases."""
+    path = tmp_path / "x.parquet"
+    pl.DataFrame(
+        {
+            "PUF_CASE_ID": ["1", "2", "3", "4"],
+            "YEAR_OF_DIAGNOSIS": ["2020", "2021", "2021", "2021"],
+            "PRIMARY_SITE": ["C320", "C329", "C099", "C739"],
+            "HISTOLOGY": ["8070", "8071", "8070", "8260"],
+        }
+    ).write_parquet(path)
+    return ncdb_tools.load_data(path)
+
+
+@pytest.mark.unit
+class TestFiltersOnSyntheticData:
+    """Filter behavior that does not need real NCDB files."""
+
+    def test_filters_do_not_change_the_base_query(self, small_query):
+        assert small_query.filter_by_primary_site("C099").count() == 1
+        assert small_query.filter_by_primary_site("C739").count() == 1
+        assert small_query.filter_by_year(2021).count() == 3
+        assert small_query.count() == 4
+
+    @pytest.mark.parametrize(
+        ("site", "expected"), [("C320", 1), ("C32.0", 1), ("c32", 2), ("C32", 2)]
+    )
+    def test_site_formats(self, small_query, site, expected):
+        assert small_query.filter_by_primary_site(site).count() == expected
+
+    @pytest.mark.parametrize("site", ["320", "larynx", "C3", "C32.00", ""])
+    def test_malformed_site_warns_and_matches_nothing(self, small_query, site):
+        with pytest.warns(UserWarning, match="Not ICD-O-3 site codes"):
+            assert small_query.filter_by_primary_site(site).count() == 0
+
+    def test_histology_filter(self, small_query):
+        assert small_query.filter_by_histology([8070, "8071"]).count() == 3
+        with pytest.warns(UserWarning, match="BEHAVIOR"):
+            assert small_query.filter_by_histology("8070/3").count() == 0
+
+    def test_query_can_be_copied(self, small_query):
+        assert copy.copy(small_query).count() == 4
