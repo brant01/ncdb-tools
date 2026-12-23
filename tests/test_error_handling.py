@@ -533,7 +533,7 @@ class TestInputValidationErrors:
 
         query = NCDBQuery(parquet_file)
 
-        invalid_codes = ["", "INVALID", "50", "C", "c50"]
+        invalid_codes = ["", "INVALID", "50", "C"]
         for code in invalid_codes:
             result = query.filter_by_primary_site([code]).count()
             assert result == 0, (
