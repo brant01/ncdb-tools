@@ -128,11 +128,10 @@ class TestMemoryUtilsIntegration:
         """Test that memory information is internally consistent."""
         info = get_memory_info()
 
-        # Total should be >= used + available (approximately, due to caching)
-        total_approx = info['used_bytes'] + info['available_bytes']
-
-        # Allow for some variance due to system caching
-        assert abs(info['total_bytes'] - total_approx) / info['total_bytes'] < 0.1
+        # used + available need not add up to total: macOS counts wired and
+        # compressed memory differently, so only check each against total.
+        assert 0 < info['used_bytes'] <= info['total_bytes']
+        assert 0 < info['available_bytes'] <= info['total_bytes']
 
         # psutil defines percent as (total - available) / total, not
         # used / total; on Linux those differ by the size of the page cache.
